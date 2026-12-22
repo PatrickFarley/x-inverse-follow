@@ -397,6 +397,12 @@
   // .antiFollow` answers "is the content script alive?" from the normal console.
   document.documentElement.dataset.antiFollow = chrome.runtime.getManifest().version;
 
+  // Unconditional positive signal. "No such line in the console" is a far
+  // cleaner diagnosis than any absence-of-behaviour check.
+  console.info(
+    `[anti-follow] content script loaded, v${chrome.runtime.getManifest().version}, path ${location.pathname}`
+  );
+
   // scan() reads location.pathname every pass, so pushState navigation needs no
   // separate hook: any route change on X also mutates the DOM, which wakes this
   // observer, and the scan then re-evaluates every article against the new

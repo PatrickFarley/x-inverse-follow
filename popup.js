@@ -82,7 +82,8 @@ async function activeProfileHandle() {
 
 function modelLabel(s) {
   const model = s[s.backend]?.model || '';
-  return model ? `${s.backend} · ${model}` : s.backend;
+  const v = chrome.runtime.getManifest().version;
+  return `v${v} · ${model ? `${s.backend} · ${model}` : s.backend}`;
 }
 
 async function render() {
