@@ -391,6 +391,12 @@
 
   globalThis.__antiFollow = { probe, scan, settings: () => settings, targets: () => [...targets] };
 
+  // `__antiFollow` lives in the content script's isolated world, so the page
+  // console cannot see it without switching the devtools context dropdown.
+  // This attribute is on the shared DOM, so `document.documentElement.dataset
+  // .antiFollow` answers "is the content script alive?" from the normal console.
+  document.documentElement.dataset.antiFollow = chrome.runtime.getManifest().version;
+
   // scan() reads location.pathname every pass, so pushState navigation needs no
   // separate hook: any route change on X also mutates the DOM, which wakes this
   // observer, and the scan then re-evaluates every article against the new

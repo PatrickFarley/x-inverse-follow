@@ -8,9 +8,26 @@ through to the post and you see the genuine text.
 
 1. `chrome://extensions` → enable **Developer mode** → **Load unpacked** →
    select this directory.
-2. Pin the extension, open the popup → **Options** → pick a backend →
-   **Test backend** → **Save**.
-3. Visit the profile of an account you want inverted and hit **Anti-follow**.
+2. **Pin it** — click the puzzle-piece icon right of the address bar, find
+   *X Anti-Follow*, click the pin. Without this there is no toolbar button and
+   the popup looks like it does not exist.
+3. Open the popup → **Options** → pick a backend → **Test backend** → **Save**.
+4. Visit the profile of an account you want inverted and hit **Anti-follow**.
+
+After a `git pull`, hit **Reload** on the extension card *and* refresh the x.com
+tab — the old content script stays live in the page otherwise.
+
+## Debugging
+
+- **Popup diagnostics** — the popup reads selector health from the active tab:
+  path, route state, posts on screen, how many were identified, how many matched
+  the target list, and a count per selector. Zeros are highlighted.
+- **Is the content script alive?** From the ordinary page console:
+  `document.documentElement.dataset.antiFollow` → the extension version.
+- **Deeper** — `__antiFollow.probe()` lives in the content script's *isolated
+  world*. The page console cannot see it; switch the devtools console context
+  dropdown from `top` to *X Anti-Follow* first, or it throws
+  `__antiFollow is not defined`.
 
 ## Where anti-following is controlled
 
