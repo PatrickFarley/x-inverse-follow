@@ -29,9 +29,44 @@ async function patch(changes) {
   await chrome.storage.local.set({ settings: { ...(settings || {}), ...changes } });
 }
 
+const activeTab = async () =>
+  (await chrome.tabs.query({ active: true, currentWindow: true }))[0] || null;
+
+/**
+ * Live selector health from the content script on the active tab. The fastest
+ * way to tell "nothing happened" apart from "the markup moved".
+ */
+async function renderDiagnostics() {
+  const diag = $('diag');
+  const tab = await activeTab();
+  if (!tab?.url || !/(^|\.)(x|twitter)\.com$/.test(new URL(tab.url).hostname)) {
+    diag.hidden = true;
+    return;
+  }
+  let p = null;
+  try {
+    p = await chrome.tabs.sendMessage(tab.id, { type: 'probe' });
+  } catch {
+    diag.hidden = false;
+    diag.textContent = 'Content script not loaded on this tab — reload the page.';
+    return;
+  }
+  if (!p) return;
+  const c = p.counts;
+  const warn = (label, n) => (n ? `${label} ${n}` : `<b>${label} 0</b>`);
+  diag.hidden = false;
+  diag.innerHTML =
+    `${p.path} · ${p.routeActive ? 'route active' : '<b>route inactive</b>'}\n` +
+    `${warn('posts', c.articles)} · ${warn('identified', c.identified)} · ` +
+    `${warn('text', c.tweetText)} · ${warn('name', c.userName)} · ${warn('avatar', c.avatar)}\n` +
+    `matched ${c.matched}${c.matched ? '' : ' (no anti-followed account on screen)'}` +
+    (p.failed ? ` · <b>failed ${p.failed}</b>` : '') +
+    (p.pending ? ` · pending ${p.pending}` : '');
+}
+
 /** The handle whose profile the active tab is showing, or null. */
 async function activeProfileHandle() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab = await activeTab();
   if (!tab?.url) return null;
   let url;
   try {
@@ -105,6 +140,8 @@ async function render() {
     li.append(link, remove);
     list.append(li);
   }
+
+  renderDiagnostics();
 }
 
 $('enabled').addEventListener('change', async (e) => {

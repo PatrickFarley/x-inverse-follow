@@ -16,9 +16,16 @@ function syncFieldsets() {
   }
 }
 
+// What the targets textarea held when it was last rendered. If it still holds
+// exactly this at save time, the field was never edited here and the stored
+// list wins — otherwise saving the options page would silently wipe accounts
+// added from the popup or a profile button since this page was opened.
+let renderedTargets = '';
+
 async function render() {
   const s = await loadSettings();
-  $('targets').value = (s.targets || []).join('\n');
+  renderedTargets = (s.targets || []).join('\n');
+  $('targets').value = renderedTargets;
   $('routes').value = (s.routes || []).join(', ');
   $('enabled').checked = !!s.enabled;
   $('invertAvatar').checked = !!s.invertAvatar;
@@ -37,11 +44,16 @@ async function render() {
   syncFieldsets();
 }
 
-function collect() {
+const parseTargets = (text) =>
+  text.split('\n').map((t) => t.trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
+
+async function collect() {
+  const stored = await loadSettings();
+  const edited = $('targets').value !== renderedTargets;
   return {
     enabled: $('enabled').checked,
     backend: $('backend').value,
-    targets: $('targets').value.split('\n').map((t) => t.trim().replace(/^@/, '').toLowerCase()).filter(Boolean),
+    targets: edited ? parseTargets($('targets').value) : stored.targets,
     routes: $('routes').value.split(',').map((r) => r.trim()).filter(Boolean),
     invertAvatar: $('invertAvatar').checked,
     renameAuthor: $('renameAuthor').checked,
@@ -81,14 +93,16 @@ async function ensureHostPermission(settings) {
 $('backend').addEventListener('change', syncFieldsets);
 
 $('save').addEventListener('click', async () => {
-  const settings = collect();
+  const settings = await collect();
   await ensureHostPermission(settings);
   await saveSettings(settings);
+  renderedTargets = settings.targets.join('\n');
+  $('targets').value = renderedTargets;
   showStatus('Saved.');
 });
 
 $('test').addEventListener('click', async () => {
-  const settings = collect();
+  const settings = await collect();
   await ensureHostPermission(settings);
   await saveSettings(settings);
   showStatus('Testing…', 0);
@@ -109,6 +123,12 @@ $('test').addEventListener('click', async () => {
 $('clear').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'clearCache' });
   showStatus('Cache cleared.');
+});
+
+// Keep the textarea fresh when a target is added elsewhere, unless it is being
+// edited here right now.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.settings && $('targets').value === renderedTargets) render();
 });
 
 render();

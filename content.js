@@ -340,6 +340,57 @@
     requestAnimationFrame(scan);
   }
 
+  // ---------------------------------------------------------------- probe
+
+  /**
+   * Selector health for whatever is on screen. Surfaced in the popup and on
+   * `__antiFollow.probe()` from the extension's isolated world in devtools.
+   * Reports counts rather than content, so it is safe to paste.
+   */
+  function probe() {
+    const articles = [...document.querySelectorAll('article[data-testid="tweet"]')];
+    const identified = articles.map(identify);
+    const first = articles[0];
+    return {
+      path: location.pathname,
+      routeActive: routeActive(),
+      enabled: settings.enabled,
+      targets: [...targets],
+      counts: {
+        articles: articles.length,
+        tweetText: document.querySelectorAll('[data-testid="tweetText"]').length,
+        userName: document.querySelectorAll('[data-testid="User-Name"]').length,
+        avatar: document.querySelectorAll('[data-testid="Tweet-User-Avatar"]').length,
+        identified: identified.filter((i) => i.id && i.handle).length,
+        matched: identified.filter((i) => i.handle && targets.has(i.handle)).length
+      },
+      handles: [...new Set(identified.map((i) => i.handle).filter(Boolean))].slice(0, 12),
+      firstArticleParts: first
+        ? {
+            text: !!ownPart(first, '[data-testid="tweetText"]'),
+            name: !!ownPart(first, '[data-testid="User-Name"]'),
+            avatar: !!ownPart(first, '[data-testid="Tweet-User-Avatar"]'),
+            statusHrefs: [...first.querySelectorAll('a[href*="/status/"]')]
+              .map((a) => a.getAttribute('href'))
+              .slice(0, 3)
+          }
+        : null,
+      pending: requested.size,
+      failed: failed.size,
+      cached: inverted.size
+    };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === 'probe') {
+      sendResponse(probe());
+      return true;
+    }
+    return false;
+  });
+
+  globalThis.__antiFollow = { probe, scan, settings: () => settings, targets: () => [...targets] };
+
   // scan() reads location.pathname every pass, so pushState navigation needs no
   // separate hook: any route change on X also mutates the DOM, which wakes this
   // observer, and the scan then re-evaluates every article against the new

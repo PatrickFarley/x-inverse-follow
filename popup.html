@@ -55,6 +55,12 @@
       }
       .x:hover { opacity: 1; color: var(--accent); }
       .empty { opacity: .5; font-style: italic; padding: 4px 0; }
+      .diag {
+        margin-top: 12px; padding: 8px; border-radius: 6px;
+        background: rgba(128,128,128,.1); font-family: ui-monospace, monospace;
+        font-size: 11px; line-height: 1.5; white-space: pre-wrap;
+      }
+      .diag b { color: var(--accent); }
       footer {
         display: flex; justify-content: space-between; align-items: center;
         margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(128,128,128,.2);
@@ -83,6 +89,8 @@
 
     <h2>Anti-followed</h2>
     <ul id="list"></ul>
+
+    <div class="diag" id="diag" hidden></div>
 
     <footer>
       <span id="backend"></span>
