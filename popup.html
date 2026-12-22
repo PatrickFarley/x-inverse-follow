@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root { color-scheme: light dark; --accent: rgb(249, 24, 128); }
+      body {
+        font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+        width: 290px;
+        margin: 0;
+        padding: 14px;
+      }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      h1 { font-size: 13px; margin: 0; letter-spacing: .02em; }
+      .sub { opacity: .55; font-size: 11px; margin-top: 2px; }
+
+      /* iOS-style switch, sized to sit inline with the title */
+      .switch { position: relative; width: 34px; height: 20px; flex: none; }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .track {
+        position: absolute; inset: 0; border-radius: 10px; cursor: pointer;
+        background: rgba(128,128,128,.4); transition: background 140ms;
+      }
+      .track::after {
+        content: ''; position: absolute; top: 2px; left: 2px;
+        width: 16px; height: 16px; border-radius: 50%; background: #fff;
+        transition: transform 140ms;
+      }
+      .switch input:checked + .track { background: var(--accent); }
+      .switch input:checked + .track::after { transform: translateX(14px); }
+
+      .current {
+        margin: 14px 0 0; padding: 10px; border-radius: 8px;
+        background: rgba(128,128,128,.1);
+      }
+      .current .handle { font-weight: 700; }
+      button {
+        font: inherit; width: 100%; margin-top: 8px; padding: 6px 10px;
+        border-radius: 999px; border: 1px solid rgba(128,128,128,.45);
+        background: transparent; color: inherit; cursor: pointer; font-weight: 600;
+      }
+      button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+      h2 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; opacity: .5; margin: 16px 0 6px; }
+      ul { list-style: none; margin: 0; padding: 0; max-height: 168px; overflow-y: auto; }
+      li {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 4px 0; border-bottom: 1px solid rgba(128,128,128,.14);
+      }
+      li:last-child { border-bottom: 0; }
+      li a { color: inherit; text-decoration: none; }
+      li a:hover { text-decoration: underline; }
+      .x {
+        border: 0; background: transparent; color: inherit; cursor: pointer;
+        opacity: .45; font-size: 15px; line-height: 1; padding: 0 2px; width: auto; margin: 0; font-weight: 400;
+      }
+      .x:hover { opacity: 1; color: var(--accent); }
+      .empty { opacity: .5; font-style: italic; padding: 4px 0; }
+      footer {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(128,128,128,.2);
+        font-size: 11px; opacity: .7;
+      }
+      footer a { color: inherit; }
+      code { font-family: ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>X Anti-Follow</h1>
+        <div class="sub" id="scope">inverting on /home</div>
+      </div>
+      <label class="switch" title="Enable or disable inversion">
+        <input type="checkbox" id="enabled" />
+        <span class="track"></span>
+      </label>
+    </header>
+
+    <div class="current" id="current" hidden>
+      <div>On profile <span class="handle" id="currentHandle"></span></div>
+      <button id="toggleCurrent"></button>
+    </div>
+
+    <h2>Anti-followed</h2>
+    <ul id="list"></ul>
+
+    <footer>
+      <span id="backend"></span>
+      <a href="#" id="options">Options</a>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>

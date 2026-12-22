@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>X Anti-Follow</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+        max-width: 620px;
+        margin: 32px auto;
+        padding: 0 20px;
+      }
+      h1 { font-size: 18px; margin-bottom: 4px; }
+      h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .6; margin: 28px 0 8px; }
+      label { display: block; margin: 10px 0 4px; font-weight: 600; }
+      input[type='text'], input[type='password'], textarea, select {
+        width: 100%; padding: 7px 9px; font: inherit; box-sizing: border-box;
+        border: 1px solid rgba(128,128,128,.4); border-radius: 6px; background: transparent; color: inherit;
+      }
+      textarea { min-height: 76px; resize: vertical; font-family: ui-monospace, monospace; }
+      .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+      .row label { margin: 0; font-weight: 400; }
+      .hint { opacity: .6; font-size: 12px; margin-top: 4px; }
+      button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; cursor: pointer; }
+      button.primary { background: rgb(29,155,240); border-color: rgb(29,155,240); color: #fff; font-weight: 600; }
+      .actions { display: flex; gap: 8px; margin-top: 24px; align-items: center; }
+      #status { font-size: 13px; opacity: .8; }
+      pre { background: rgba(128,128,128,.12); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; }
+      fieldset { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; padding: 4px 14px 14px; margin: 0 0 12px; }
+      legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <h1>X Anti-Follow</h1>
+    <div class="hint">Posts by the accounts below are rewritten to argue the opposite on the home timeline. Click through to a post and the genuine text is shown.</div>
+
+    <h2>Targets</h2>
+    <label for="targets">Handles, one per line</label>
+    <textarea id="targets" placeholder="elonmusk&#10;@someoneelse" spellcheck="false"></textarea>
+
+    <label for="routes">Active on these path prefixes</label>
+    <input type="text" id="routes" placeholder="/home" spellcheck="false" />
+    <div class="hint">Comma-separated. <code>/home</code> only means profiles, search, notifications and permalinks all show the genuine post.</div>
+
+    <div class="row"><input type="checkbox" id="enabled" /><label for="enabled">Enabled</label></div>
+    <h2>Presentation</h2>
+    <div class="row"><input type="checkbox" id="invertAvatar" /><label for="invertAvatar">Show the avatar as a photographic negative</label></div>
+    <div class="row"><input type="checkbox" id="renameAuthor" /><label for="renameAuthor">Prefix the display name</label></div>
+    <div class="row"><input type="checkbox" id="showBadge" /><label for="showBadge">Show an “inverted” badge on altered posts</label></div>
+
+    <label for="avatarFilter">Avatar CSS filter</label>
+    <input type="text" id="avatarFilter" spellcheck="false" />
+    <div class="hint"><code>invert(1)</code> is a straight negative. <code>invert(1) hue-rotate(180deg)</code> inverts lightness but keeps hues, which looks less like a glitch.</div>
+
+    <label for="namePrefix">Display-name prefix</label>
+    <input type="text" id="namePrefix" spellcheck="false" />
+    <div class="hint">Prepended to the name on altered posts — <code>inverse-Jane Doe</code>. The @handle is left alone. Trailing spaces are kept, so <code>anti </code> gives <code>anti Jane Doe</code>.</div>
+
+    <h2>Backend</h2>
+    <label for="backend">Model backend</label>
+    <select id="backend">
+      <option value="ollama">Ollama (local, free)</option>
+      <option value="anthropic">Anthropic API</option>
+      <option value="openai">OpenAI-compatible endpoint</option>
+    </select>
+
+    <fieldset data-backend="ollama">
+      <legend>Ollama</legend>
+      <label for="ollamaBaseUrl">Base URL</label>
+      <input type="text" id="ollamaBaseUrl" spellcheck="false" />
+      <label for="ollamaModel">Model</label>
+      <input type="text" id="ollamaModel" spellcheck="false" />
+      <div class="hint">Ollama must be started with <code>OLLAMA_ORIGINS=chrome-extension://*</code> or it will refuse the extension's requests.</div>
+    </fieldset>
+
+    <fieldset data-backend="anthropic">
+      <legend>Anthropic</legend>
+      <label for="anthropicKey">API key</label>
+      <input type="password" id="anthropicKey" spellcheck="false" placeholder="sk-ant-..." />
+      <label for="anthropicModel">Model</label>
+      <input type="text" id="anthropicModel" spellcheck="false" />
+      <div class="hint">Stored unencrypted in extension storage, readable by anyone with access to this browser profile.</div>
+    </fieldset>
+
+    <fieldset data-backend="openai">
+      <legend>OpenAI-compatible</legend>
+      <label for="openaiBaseUrl">Base URL</label>
+      <input type="text" id="openaiBaseUrl" spellcheck="false" />
+      <label for="openaiKey">API key</label>
+      <input type="password" id="openaiKey" spellcheck="false" />
+      <label for="openaiModel">Model</label>
+      <input type="text" id="openaiModel" spellcheck="false" />
+      <div class="hint">Works with LM Studio, vLLM, llama.cpp, OpenRouter, or OpenAI. Non-default hosts prompt for permission on save.</div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="primary" id="save">Save</button>
+      <button id="test">Test backend</button>
+      <button id="clear">Clear cache</button>
+      <span id="status"></span>
+    </div>
+    <pre id="result" hidden></pre>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

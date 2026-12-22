@@ -1,0 +1,77 @@
+/* The genuine tweetText node stays in the DOM, hidden, so React keeps owning
+   its children and restoring is a single class removal. */
+[data-testid='tweetText'].af-hidden {
+  display: none !important;
+}
+
+[data-testid='tweetText'].af-pending {
+  opacity: 0.35;
+  transition: opacity 120ms ease-out;
+}
+
+/* Marker so an altered post can never be mistaken for, or screenshotted as, a
+   real one. Outline rather than border: no layout shift. */
+[data-af-text] {
+  outline: 1px solid rgba(249, 24, 128, 0.45);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+.af-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+  color: rgb(249, 24, 128);
+  background: rgba(249, 24, 128, 0.12);
+  white-space: nowrap;
+}
+
+/* Inherits the display name's weight and size; accent colour marks it as ours. */
+[data-af-prefix] {
+  color: rgb(249, 24, 128);
+}
+
+[data-testid='Tweet-User-Avatar'].af-negative img,
+[data-testid='Tweet-User-Avatar'].af-negative [style*='background-image'] {
+  filter: var(--af-avatar-filter, invert(1));
+}
+
+/* Profile-header control, sized to sit beside X's own Follow button. */
+#af-profile-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-right: 8px;
+  padding: 0 16px;
+  border: 1px solid rgba(249, 24, 128, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(249, 24, 128);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#af-profile-toggle:hover {
+  background: rgba(249, 24, 128, 0.1);
+}
+
+#af-profile-toggle.af-on {
+  background: rgb(249, 24, 128);
+  border-color: rgb(249, 24, 128);
+  color: #fff;
+}
+
+#af-profile-toggle.af-on:hover {
+  background: rgb(222, 18, 112);
+}
