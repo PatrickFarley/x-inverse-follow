@@ -61,7 +61,16 @@ async function renderDiagnostics() {
     `${warn('text', c.tweetText)} · ${warn('name', c.userName)} · ${warn('avatar', c.avatar)}\n` +
     `matched ${c.matched}${c.matched ? '' : ' (no anti-followed account on screen)'}` +
     (p.failed ? ` · <b>failed ${p.failed}</b>` : '') +
-    (p.pending ? ` · pending ${p.pending}` : '');
+    (p.pending ? ` · pending ${p.pending}` : '') +
+    // When posts exist but none could be identified, the parsing is at fault
+    // rather than the markup — show what it had to work with.
+    (c.articles && !c.identified && p.firstArticleParts
+      ? `\nfirst post: text ${p.firstArticleParts.text} name ${p.firstArticleParts.name} ` +
+        `avatar ${p.firstArticleParts.avatar}\nhrefs ${JSON.stringify(p.firstArticleParts.statusHrefs)}`
+      : '') +
+    (c.identified && !c.matched && p.handles.length
+      ? `\non screen: ${p.handles.join(' ')}`
+      : '');
 }
 
 /** The handle whose profile the active tab is showing, or null. */

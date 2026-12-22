@@ -63,10 +63,20 @@
   const routeActive = () =>
     settings.enabled && (settings.routes || []).some((r) => location.pathname.startsWith(r));
 
-  /** True when el sits inside a quote-tweet card rather than the post itself. */
+  /**
+   * True when el sits inside a quote-tweet card rather than the post itself.
+   *
+   * X puts an explicit `role="link"` on its own anchors, so the obvious
+   * `el.closest('[role="link"]')` matched the timestamp link itself and
+   * rejected every candidate in the article — every post came back
+   * unidentified. The quote card is a *container*, so: start the walk at the
+   * parent, stop at the article, and ignore anchors.
+   */
   function inQuoteCard(el, article) {
-    const card = el.closest('[role="link"]');
-    return !!card && card !== article && article.contains(card);
+    for (let node = el.parentElement; node && node !== article; node = node.parentElement) {
+      if (node.tagName !== 'A' && node.getAttribute('role') === 'link') return true;
+    }
+    return false;
   }
 
   function ownPart(article, selector) {

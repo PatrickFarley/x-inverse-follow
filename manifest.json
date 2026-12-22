@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Anti-Follow",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Inverts the stance of posts by designated X accounts on the home timeline. Click through to a post to see the genuine text.",
   "permissions": ["storage"],
   "host_permissions": [
