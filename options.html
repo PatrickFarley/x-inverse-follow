@@ -9,6 +9,7 @@
         --accent: rgb(249, 24, 128);
         --line: rgba(128, 128, 128, 0.28);
         --soft: rgba(128, 128, 128, 0.1);
+        --amp: rgb(242, 130, 0); /* 2x-follow */
       }
       input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px; }
       body {
@@ -80,6 +81,20 @@
       .switch input:checked + .track { background: var(--accent); }
       .switch input:checked + .track::after { transform: translateX(18px); }
       .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+      /* Mode switch on each account: Inverse | 2x. */
+      .modeswitch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-left: auto; margin-right: 8px; }
+      li .modeswitch button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; font-weight: 600; opacity: 0.6; }
+      li .modeswitch button[aria-pressed='true'] { opacity: 1; background: var(--accent); color: #fff; }
+      li .modeswitch button[data-mode='amplify'][aria-pressed='true'] { background: var(--amp); }
+
+      /* The side feature: same layout, quieter frame, its own colour. */
+      section.side { border-style: dashed; }
+      section.side h2 .badge { font-size: 11px; font-weight: 700; color: var(--amp); border: 1px solid var(--amp); border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
+      section.side .tick { color: var(--amp); }
+      section.side input[type='checkbox'] { accent-color: var(--amp); }
+      .boostpreview { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; flex: none; }
+      .boostpreview img { width: 100%; height: 100%; display: block; filter: saturate(1.8) contrast(1.3); transform: scale(1.2); }
+
       .offnote { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--soft); font-size: 13px; }
       fieldset { border: 0; padding: 0; margin: 4px 0 0; }
 
@@ -201,8 +216,8 @@
 
     <!-- 2. Accounts --------------------------------------------------------->
     <section>
-      <h2>2. Accounts you inverse-follow</h2>
-      <div class="hint">Easiest from X itself: the <b>⋯</b> menu on a post, or the <b>Inverse-follow</b> button on a profile. Or add handles here.</div>
+      <h2>2. Accounts</h2>
+      <div class="hint">Easiest from X itself: the <b>⋯</b> menu on a post, or the <b>Inverse-follow</b> button on a profile. Or add handles here. The switch beside each account picks inverse-follow or 2x-follow.</div>
       <form class="add" id="addForm">
         <input type="text" id="addHandle" placeholder="@handle (separate several with spaces or commas)" spellcheck="false" autocomplete="off" />
         <button type="submit">Add</button>
@@ -213,7 +228,7 @@
 
     <!-- 3. What changes ----------------------------------------------------->
     <section>
-      <h2>3. What changes</h2>
+      <h2>3. What changes when you inverse-follow</h2>
       <div class="hint">Only for the accounts on your list. Everyone else is shown as written.</div>
 
       <h3>Their words</h3>
@@ -248,8 +263,42 @@
     <!-- 4. Where it runs ---------------------------------------------------->
     <section>
       <h2>4. Where it runs</h2>
-      <div class="hint">Pages on X where the changes above happen. Direct messages are never touched.</div>
+      <div class="hint">Pages on X where inverse-follow and 2x-follow make their changes. Direct messages are never touched.</div>
       <div id="places"></div>
+    </section>
+
+    <!-- Side feature: 2x-follow --------------------------------------------->
+    <section class="side">
+      <h2>2x-follow <span class="badge">side feature</span></h2>
+      <div class="hint">A leveraged follow. Instead of the opposite, their posts say the same thing with twice the conviction: hedges gone, claims pushed further. An account is inverse-followed or 2x-followed, never both. Pick <b>2x-follow</b> in a post’s <b>⋯</b> menu, on their profile, or with the switch beside an account above.</div>
+
+      <h3>Their words</h3>
+      <div class="fixed">
+        <span class="tick" aria-hidden="true">✓</span>
+        <div>Posts and replies are rewritten with twice the conviction.
+          <div class="hint">Always on. Each one gets a small grey <b>2x · Show original</b> line. Posts with a poll are left as written.</div>
+        </div>
+      </div>
+      <div class="row">
+        <input type="checkbox" id="amplifyBio" />
+        <label for="amplifyBio">Rewrite their bio too <span class="sublabel">on their profile and in hover cards</span></label>
+      </div>
+
+      <h3>Their profile photo and banner</h3>
+      <div class="row">
+        <input type="checkbox" id="boostImages" />
+        <span class="boostpreview" aria-hidden="true"><img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23f4a63b'/><circle cx='16' cy='12' r='6' fill='%23224d8f'/><path d='M4 32c0-7 5.5-11 12-11s12 4 12 11z' fill='%23224d8f'/></svg>" alt="" /></span>
+        <label for="boostImages">Boost them <span class="sublabel">richer colour, harder contrast, zoomed in 20%</span></label>
+      </div>
+
+      <h3>Their name</h3>
+      <div class="row">
+        <input type="checkbox" id="amplifyRename" />
+        <label for="amplifyRename">Put</label>
+        <input type="text" id="amplifyPrefix" class="inline" spellcheck="false" aria-label="Text to put in front of a 2x-followed name" />
+        <label for="amplifyRename">in front of it</label>
+      </div>
+      <div class="hint"><span id="amplifyPreview">Jane Doe → 2x-Jane Doe</span>. Their @handle never changes.</div>
     </section>
 
     <!-- Advanced ------------------------------------------------------------->

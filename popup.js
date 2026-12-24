@@ -1,7 +1,7 @@
 // Action popup: master switch, setup/error banner, one-click inverse-follow for
 // the profile you are looking at, and the current target list.
 
-import { loadSettings, isConfigured, PLACES } from './settings.js';
+import { loadSettings, isConfigured, PLACES, withMode } from './settings.js';
 
 // Paths that look like a handle but are not. Kept in sync with content.js.
 const RESERVED = new Set([
@@ -131,6 +131,8 @@ function describePlaces(places) {
 async function render() {
   const s = await getSettings();
   const targets = s.targets.map((t) => t.toLowerCase());
+  const amplified = (s.amplified || []).map((t) => t.toLowerCase()).filter((t) => !targets.includes(t));
+  const modeOf = (h) => (targets.includes(h) ? 'inverse' : amplified.includes(h) ? 'amplify' : null);
   renderBanner(s);
 
   $('enabled').checked = !!s.enabled;
@@ -142,46 +144,59 @@ async function render() {
   const handle = await activeProfileHandle();
   const current = $('current');
   if (handle) {
-    const on = targets.includes(handle.toLowerCase());
+    const h = handle.toLowerCase();
+    const mode = modeOf(h);
     current.hidden = false;
     $('currentHandle').textContent = `@${handle}`;
-    const btn = $('toggleCurrent');
-    btn.textContent = on ? 'Remove inverse-follow' : 'Inverse-follow';
-    btn.classList.toggle('on', on);
-    btn.onclick = async () => {
-      const next = on
-        ? targets.filter((t) => t !== handle.toLowerCase())
-        : [...targets, handle.toLowerCase()];
-      await patch({ targets: next });
-      render();
-    };
+    const labels = { inverse: ['Inverse-follow', 'Inverse-following'], amplify: ['2x-follow', '2x-following'] };
+    for (const [id, m] of [['toggleInverse', 'inverse'], ['toggleAmplify', 'amplify']]) {
+      const btn = $(id);
+      const on = mode === m;
+      btn.textContent = labels[m][on ? 1 : 0];
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      // One mode or the other, never both: choosing one replaces the other.
+      btn.onclick = async () => {
+        await patch(withMode(await getSettings(), h, on ? null : m));
+        render();
+      };
+    }
   } else {
     current.hidden = true;
   }
 
   const list = $('list');
   list.textContent = '';
-  if (!targets.length) {
+  if (!targets.length && !amplified.length) {
     const li = document.createElement('li');
     li.className = 'empty';
     li.textContent = 'Nobody yet.';
     list.append(li);
   }
-  for (const t of targets) {
+  for (const t of [...targets, ...amplified]) {
     const li = document.createElement('li');
+    const name = document.createElement('span');
     const link = document.createElement('a');
     link.href = `https://x.com/${t}`;
     link.target = '_blank';
     link.textContent = `@${t}`;
+    name.append(link);
+    if (amplified.includes(t)) {
+      const tag = document.createElement('span');
+      tag.className = 'tag2x';
+      tag.textContent = '2x';
+      tag.title = '2x-followed';
+      name.append(tag);
+    }
     const remove = document.createElement('button');
     remove.className = 'x';
     remove.textContent = '×';
     remove.title = `Remove @${t}`;
     remove.onclick = async () => {
-      await patch({ targets: targets.filter((x) => x !== t) });
+      await patch(withMode(await getSettings(), t, null));
       render();
     };
-    li.append(link, remove);
+    li.append(name, remove);
     list.append(li);
   }
 

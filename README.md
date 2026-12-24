@@ -10,6 +10,12 @@ cards, lists, notifications and the browser tab. A small grey
 **Inverted · Show original** line under each rewritten post or bio takes you
 back to the real text in one click.
 
+**2x-follow** is the side feature: a leveraged follow. A 2x-followed account's
+posts keep their position but lose every hedge, and their claims are pushed
+further. Their photo and banner get richer colour and harder contrast, zoomed
+in 20%, and their name reads `2x-Jane Doe`. An account is inverse-followed or
+2x-followed, never both.
+
 ## Install (unpacked)
 
 1. Download or clone this folder.
@@ -150,6 +156,23 @@ skips posts (handled per post, so a quoted author keeps their real name),
 `nav`, tab bars (the "Profile" and "Posts" links point at a handle too) and the
 DM drawer. The profile header has no such link; its `UserName` block is
 prefixed directly, and the sticky top bar's `h2` is matched to it by text.
+
+**Two modes, one table.** `MODES` in `content.js` holds everything that
+differs between inverse-follow and 2x-follow: wording, name prefix, image look
+(`data-af-look` = `negative`, `flip` or `boost`) and a cache-key suffix
+(`#2x`) so the two rewrites of one post never share a cache entry. Settings
+keep two lists, `targets` (inverse) and `amplified` (2x). Every writer removes
+the handle from the other list (`withMode()` in `settings.js`, `setMode()` in
+`content.js`), and if they ever overlap, inverse wins. Queued posts go to the
+worker one request per mode, and the worker picks the prompt by mode.
+
+**The 2x prompt** keeps the post's direction and makes it more certain: hedges
+dropped, claims pushed further the way they already lean, numbers moved the
+same way. It is told to amplify conviction, not cruelty: no added insults,
+slurs, threats or harsher attacks on people or groups. The boost look is CSS
+only (`saturate(1.8) contrast(1.3)` and `scale(1.2)`). X clips avatars to
+their circle on an outer element, so the zoom stays inside it. The banner link
+gets `overflow: hidden`, and the full-size photo viewer skips the zoom.
 
 **Marks are attributes, not classes.** Hiding the genuine text, the dimmed
 pending state and the image negative are all data attributes

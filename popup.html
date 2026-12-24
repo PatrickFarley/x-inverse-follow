@@ -40,6 +40,11 @@
         background: transparent; color: inherit; cursor: pointer; font-weight: 600;
       }
       button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+      /* The two modes side by side; the side feature narrower and in its own colour. */
+      .modes { display: flex; gap: 6px; }
+      .modes button { flex: 2; }
+      .modes button[data-mode='amplify'] { flex: 1; --accent: rgb(242, 130, 0); }
+      .tag2x { font-size: 10px; font-weight: 700; color: rgb(242, 130, 0); margin-left: 6px; }
       h2 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; opacity: .5; margin: 16px 0 6px; }
       ul { list-style: none; margin: 0; padding: 0; max-height: 168px; overflow-y: auto; }
       li {
@@ -98,10 +103,13 @@
 
     <div class="current" id="current" hidden>
       <div>On profile <span class="handle" id="currentHandle"></span></div>
-      <button id="toggleCurrent"></button>
+      <div class="modes">
+        <button id="toggleInverse" data-mode="inverse"></button>
+        <button id="toggleAmplify" data-mode="amplify" title="2x-follow: their posts are rewritten with twice the conviction. Replaces inverse-follow for this account."></button>
+      </div>
     </div>
 
-    <h2>Inverse-followed</h2>
+    <h2>Your accounts</h2>
     <ul id="list"></ul>
 
     <div class="tip">Tip: on X, open the <b>⋯</b> menu on any post and choose <b>Inverse-follow</b>.</div>

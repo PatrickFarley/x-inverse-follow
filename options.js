@@ -2,7 +2,7 @@
 // button to forget. Writes are patches over the stored object, so a target
 // added on x.com while this page is open is never overwritten.
 
-import { loadSettings, isConfigured, PLACES } from './settings.js';
+import { loadSettings, isConfigured, PLACES, withMode } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -76,17 +76,30 @@ async function render() {
   syncNamePreview();
   renderPlaces(s.places);
 
-  renderList(s.targets || []);
+  $('amplifyBio').checked = !!s.amplifyBio;
+  $('boostImages').checked = !!s.boostImages;
+  $('amplifyRename').checked = !!s.amplifyRename;
+  fill('amplifyPrefix', s.amplifyPrefix);
+  $('amplifyPrefix').disabled = !s.amplifyRename;
+  syncNamePreview();
+
+  renderList(s.targets || [], s.amplified || []);
   await renderStatus(s);
 
   // The welcome card shows on first install, and until a model is set up.
-  $('welcome').hidden = !(location.hash === '#welcome' || !isConfigured(s) || !(s.targets || []).length);
+  const anyone = (s.targets || []).length || (s.amplified || []).length;
+  $('welcome').hidden = !(location.hash === '#welcome' || !isConfigured(s) || !anyone);
 }
 
 /** "Jane Doe → inverse-Jane Doe", following the field as it is typed. */
 function syncNamePreview() {
-  const on = $('renameAuthor').checked && $('namePrefix').value;
-  $('namePreview').textContent = on ? `Jane Doe → ${$('namePrefix').value}Jane Doe` : 'Jane Doe stays Jane Doe';
+  for (const [check, field, out] of [
+    ['renameAuthor', 'namePrefix', 'namePreview'],
+    ['amplifyRename', 'amplifyPrefix', 'amplifyPreview']
+  ]) {
+    const on = $(check).checked && $(field).value;
+    $(out).textContent = on ? `Jane Doe → ${$(field).value}Jane Doe` : 'Jane Doe stays Jane Doe';
+  }
 }
 
 /** One checkbox per place where inversion can run. */
@@ -110,18 +123,20 @@ function renderPlaces(places) {
   }
 }
 
-function renderList(targets) {
+function renderList(targets, amplified) {
   const list = $('list');
   list.textContent = '';
-  if (!targets.length) {
+  amplified = amplified.filter((t) => !targets.includes(t));
+  if (!targets.length && !amplified.length) {
     const li = document.createElement('li');
     li.className = 'empty';
     li.textContent = 'Nobody yet.';
     list.append(li);
     return;
   }
-  for (const t of targets) {
+  for (const t of [...targets, ...amplified]) {
     const li = document.createElement('li');
+    const mode = targets.includes(t) ? 'inverse' : 'amplify';
     const link = document.createElement('a');
     link.href = `https://x.com/${t}`;
     link.target = '_blank';
@@ -131,10 +146,25 @@ function renderList(targets) {
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Stop inverse-following @${t}`);
     remove.addEventListener('click', async () => {
-      const s = await loadSettings();
-      await patch({ targets: s.targets.filter((x) => x !== t) });
+      await patch(withMode(await loadSettings(), t, null));
     });
-    li.append(link, remove);
+    // Inverse | 2x: one mode or the other, never both.
+    const modes = document.createElement('span');
+    modes.className = 'modeswitch';
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', `How you follow @${t}`);
+    for (const [m, text] of [['inverse', 'Inverse'], ['amplify', '2x']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.mode = m;
+      b.textContent = text;
+      b.setAttribute('aria-pressed', String(mode === m));
+      b.addEventListener('click', async () => {
+        if (mode !== m) await patch(withMode(await loadSettings(), t, m));
+      });
+      modes.append(b);
+    }
+    li.append(link, modes, remove);
     list.append(li);
   }
 }
@@ -302,9 +332,11 @@ onText('ollamaBaseUrl', (v) => ({ ollama: { baseUrl: v.trim() } }), { resetsStat
 onText('ollamaModel', (v) => ({ ollama: { model: v.trim() } }), { resetsStatus: true });
 // Not trimmed: a trailing space is a legitimate separator ("inv Jane").
 onText('namePrefix', (v) => ({ namePrefix: v }));
+onText('amplifyPrefix', (v) => ({ amplifyPrefix: v }));
 $('namePrefix').addEventListener('input', syncNamePreview);
+$('amplifyPrefix').addEventListener('input', syncNamePreview);
 
-for (const id of ['enabled', 'invertBio', 'renameAuthor']) {
+for (const id of ['enabled', 'invertBio', 'renameAuthor', 'amplifyBio', 'boostImages', 'amplifyRename']) {
   $(id).addEventListener('change', () => patch({ [id]: $(id).checked }));
 }
 
@@ -327,8 +359,10 @@ $('addForm').addEventListener('submit', async (e) => {
     ? `Nothing added. “${skipped.join(' ')}” is not a handle: X handles are 1–15 letters, digits or underscores.`
     : '';
   if (skipped.length || !handles.length) return;
-  const s = await loadSettings();
-  await patch({ targets: [...new Set([...(s.targets || []), ...handles])] });
+  // Added as inverse-follow; a handle that was 2x-followed moves over.
+  let lists = await loadSettings();
+  for (const h of handles) lists = { ...lists, ...withMode(lists, h, 'inverse') };
+  await patch({ targets: lists.targets, amplified: lists.amplified });
   $('addHandle').value = '';
 });
 

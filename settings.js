@@ -5,7 +5,10 @@ export const DEFAULTS = {
   enabled: true,
   // Hosted Anthropic is the easiest setup for most people: paste one key.
   backend: 'anthropic', // 'anthropic' | 'openai' | 'ollama'
-  targets: [], // lowercase handles, no leading @
+  targets: [], // inverse-followed: lowercase handles, no leading @
+  // 2x-followed, same format. A handle is in one list or neither, never
+  // both: every writer removes it from the other list.
+  amplified: [],
   // Where inversion runs; everywhere by default, since "Show original" is the
   // way back to the genuine text. Direct messages are never touched. Keep in
   // sync with DEFAULTS.places and placeFor() in content.js.
@@ -23,6 +26,12 @@ export const DEFAULTS = {
   invertBio: true,
   renameAuthor: true,
   namePrefix: 'inverse-', // display name becomes "inverse-Jane Doe"
+  // 2x-follow, the side feature. Its own switches, so neither mode's look
+  // depends on the other's.
+  amplifyBio: true,
+  boostImages: true, // more saturation and contrast, zoomed in 20%
+  amplifyRename: true,
+  amplifyPrefix: '2x-',
   batchSize: 8,
   anthropic: {
     apiKey: '',
@@ -85,4 +94,18 @@ export function isConfigured(s) {
 
 export async function saveSettings(settings) {
   await chrome.storage.local.set({ settings });
+}
+
+/**
+ * Puts handle in the list for mode ('inverse' or 'amplify') and out of the
+ * other, or out of both when mode is null. Returns the changed fields.
+ */
+export function withMode(s, handle, mode) {
+  const h = handle.toLowerCase();
+  const strip = (list) => (list || []).map((t) => String(t).replace(/^@/, '').toLowerCase()).filter((t) => t !== h);
+  const targets = strip(s.targets);
+  const amplified = strip(s.amplified);
+  if (mode === 'inverse') targets.push(h);
+  if (mode === 'amplify') amplified.push(h);
+  return { targets, amplified };
 }

@@ -100,18 +100,42 @@
 /* The name prefix ([data-af-prefix]) inherits the display name's own colour,
    weight and size: no styling of its own. */
 
-/* Profile photos and banners of inverse-followed accounts. !important
-   because X sets an inline `filter: brightness(1)` on the background-image
-   div that actually paints the picture. */
-[data-af-negative] img,
-[data-af-negative] [style*='background-image'] {
+/* Profile photos and banners of followed accounts, by data-af-look.
+   !important because X sets an inline `filter: brightness(1)` on the
+   background-image div that actually paints the picture. All of these are
+   CSS filters and transforms, which the browser applies on the GPU: no image
+   is fetched, copied or redrawn by us. */
+
+/* Inverse-follow: a photographic negative, optionally upside down. */
+[data-af-look='negative'] img,
+[data-af-look='negative'] [style*='background-image'],
+[data-af-look='flip'] img,
+[data-af-look='flip'] [style*='background-image'] {
   filter: invert(1) !important;
 }
 
-/* Upside down as well, when that option is on. */
-[data-af-negative='flip'] img,
-[data-af-negative='flip'] [style*='background-image'] {
+[data-af-look='flip'] img,
+[data-af-look='flip'] [style*='background-image'] {
   transform: scaleY(-1) !important;
+}
+
+/* 2x-follow: richer colour, harder contrast, zoomed in 20%. X clips avatars
+   to their circle on an outer element, so the zoom stays inside it; the
+   banner link gets its own clip. The full-size viewer keeps the colour but
+   skips the zoom, which would crop the picture being viewed. */
+[data-af-look='boost'] img,
+[data-af-look='boost'] [style*='background-image'] {
+  filter: saturate(1.8) contrast(1.3) !important;
+  transform: scale(1.2) !important;
+}
+
+a[href$='/header_photo'][data-af-look='boost'] {
+  overflow: hidden !important;
+}
+
+[aria-modal='true'][data-af-look='boost'] img,
+[aria-modal='true'][data-af-look='boost'] [style*='background-image'] {
+  transform: none !important;
 }
 
 /* Our item in a post's ⋯ menu. Layout, padding and type come from the cloned
@@ -123,37 +147,52 @@
   background-color: color-mix(in srgb, var(--af-fg, currentColor) 3%, transparent);
 }
 
-/* Profile-header control, sized to sit beside X's own Follow button. */
-#af-profile-toggle {
+/* Profile-header controls: "Inverse-follow" and the side feature
+   "2x-follow". A size down from X's own Follow button (32px, 13px type), so
+   both fit beside it. */
+#af-profile-controls {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  gap: 6px;
   margin-right: 8px;
-  padding: 0 16px;
-  border: 1px solid rgba(249, 24, 128, 0.5);
+}
+
+.af-profile-btn {
+  --af-accent: rgb(249, 24, 128);
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--af-accent) 50%, transparent);
   border-radius: 999px;
   background: transparent;
-  color: rgb(249, 24, 128);
+  color: var(--af-accent);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
 
-#af-profile-toggle:hover {
-  background: rgba(249, 24, 128, 0.1);
+/* The side feature gets its own colour, and a quieter outline. */
+.af-profile-btn[data-mode='amplify'] {
+  --af-accent: rgb(242, 130, 0);
+  border-color: rgba(128, 128, 128, 0.4);
 }
 
-#af-profile-toggle.af-on {
-  background: rgb(249, 24, 128);
-  border-color: rgb(249, 24, 128);
+.af-profile-btn:hover {
+  background: color-mix(in srgb, var(--af-accent) 10%, transparent);
+}
+
+.af-profile-btn.af-on {
+  background: var(--af-accent);
+  border-color: var(--af-accent);
   color: #fff;
 }
 
-#af-profile-toggle.af-on:hover {
-  background: rgb(222, 18, 112);
+.af-profile-btn.af-on:hover {
+  background: color-mix(in srgb, var(--af-accent) 88%, black);
 }
 
 /* Confirmation toast, styled after X's own (bottom centre, brand fill). */

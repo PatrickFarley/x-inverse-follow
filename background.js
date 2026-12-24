@@ -3,7 +3,7 @@
 
 import { loadSettings } from './settings.js';
 
-// Bump when SYSTEM_PROMPT changes: rewrites are cached per post under a key
+// Bump when either prompt changes: rewrites are cached per post under a key
 // that includes this, so a better prompt is not masked by old results.
 const PROMPT_VERSION = 3;
 
@@ -37,6 +37,42 @@ Other rules:
 Respond with JSON only, no prose and no code fences:
 {"results":[{"id":"<id>","point":"<bottom line>","opposite":"<reversed bottom line>","text":"<rewritten post>"}]}
 Every input id must appear exactly once in results.`;
+
+// The 2x-follow prompt: same position, more conviction. The content script
+// marks these items with a "#2x" id suffix, so the two kinds of rewrite of one
+// post never share a cache entry.
+const AMPLIFY_PROMPT = `You rewrite social media posts into a "2x leveraged" version: the same position, stated with twice the confidence and pushed further toward its extreme.
+
+For each post, report:
+1. "point": in a few words, what the author wants the reader to believe, feel or do. Read for meaning, not literal words.
+2. "text": the post rewritten to argue for "point" harder.
+
+How to amplify:
+- Same direction, never reversed. Every sentence keeps arguing what it argued; it just argues it harder.
+- Drop hedges and qualifiers: "I think", "maybe", "probably", "seems", "kind of", "in some cases". Tentative claims become flat assertions; flat assertions become certainties.
+- Push each claim further the way it already leans: "could hurt" becomes "will wreck", "a good idea" becomes "the only sane option", "some people" becomes "everyone".
+- Where a number or prediction is the claim, move it further the same way (a 10% rise becomes 25%; "next year" becomes "by spring").
+- Raise the stakes and the urgency, but keep the same subject.
+- Sarcasm and irony stay, sharpened.
+
+Keep the voice, register, line breaks, capitalisation habits and emoji habits, including sloppiness. Keep roughly the same length, at most half again as long. Keep @handles, #hashtags, $tickers, URLs and proper nouns intact.
+
+Amplify conviction, not cruelty. Do not add insults, slurs, threats or calls for violence, and do not make an attack on a person or group harsher than the original. When a post is mostly an attack, amplify the author's certainty about their position, not the hostility.
+
+If a post makes no claim to amplify (a bare link, a plain photo caption, a greeting, a logistics note), set "point" to "none" and return the text completely unchanged.
+
+Example:
+  Original: "I think remote work might be slowing down some junior engineers. Worth thinking about if you're hiring."
+  point: remote work hurts junior engineers
+  text: "Remote work is wrecking junior engineers. Every one I've watched go remote stalled. If you hire juniors into a remote team, you're burning their careers."
+
+The result must read as a sincere post by the same person. Never add disclaimers, never explain inside "text", never mention that the text was altered.
+
+Respond with JSON only, no prose and no code fences:
+{"results":[{"id":"<id>","point":"<bottom line>","text":"<rewritten post>"}]}
+Every input id must appear exactly once in results.`;
+
+const PROMPTS = { inverse: SYSTEM_PROMPT, amplify: AMPLIFY_PROMPT };
 
 const CACHE_KEY = `cache-v${PROMPT_VERSION}`;
 // Caches written under earlier prompts; deleted when the worker starts.
@@ -108,7 +144,7 @@ async function writeCache(entries) {
 
 // ---------------------------------------------------------------- backends
 
-async function callAnthropic(cfg, items) {
+async function callAnthropic(cfg, items, system) {
   if (!cfg.apiKey) throw new BackendError('setup', 'No Anthropic API key set.');
   const res = await request('Anthropic', 'https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -126,7 +162,7 @@ async function callAnthropic(cfg, items) {
       max_tokens: 8192,
       // A rewrite is a light task: low effort keeps it fast and cheap.
       output_config: { effort: 'low' },
-      system: SYSTEM_PROMPT,
+      system,
       messages: [{ role: 'user', content: JSON.stringify({ items }) }]
     })
   });
@@ -137,7 +173,7 @@ async function callAnthropic(cfg, items) {
   return data.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 
-async function callOllama(cfg, items) {
+async function callOllama(cfg, items, system) {
   const res = await request('Ollama', `${cfg.baseUrl.replace(/\/$/, '')}/api/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -147,7 +183,7 @@ async function callOllama(cfg, items) {
       format: 'json',
       options: { temperature: 0.7 },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: system },
         { role: 'user', content: JSON.stringify({ items }) }
       ]
     })
@@ -163,7 +199,7 @@ async function callOllama(cfg, items) {
   return data.message?.content || '';
 }
 
-async function callOpenAICompatible(cfg, items) {
+async function callOpenAICompatible(cfg, items, system) {
   // Local servers (LM Studio, llama.cpp) need no key; hosted ones do.
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(cfg.baseUrl);
   if (!cfg.apiKey && !local) throw new BackendError('setup', 'No API key set for the OpenAI-compatible endpoint.');
@@ -176,7 +212,7 @@ async function callOpenAICompatible(cfg, items) {
       model: cfg.model,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: system },
         { role: 'user', content: JSON.stringify({ items }) }
       ]
     })
@@ -187,9 +223,9 @@ async function callOpenAICompatible(cfg, items) {
 }
 
 const BACKENDS = {
-  anthropic: (s, items) => callAnthropic(s.anthropic, items),
-  ollama: (s, items) => callOllama(s.ollama, items),
-  openai: (s, items) => callOpenAICompatible(s.openai, items)
+  anthropic: (s, items, system) => callAnthropic(s.anthropic, items, system),
+  ollama: (s, items, system) => callOllama(s.ollama, items, system),
+  openai: (s, items, system) => callOpenAICompatible(s.openai, items, system)
 };
 
 // ---------------------------------------------------------------- models
@@ -263,10 +299,10 @@ function parseResults(raw) {
 
 // ---------------------------------------------------------------- dispatch
 
-async function invertBatch(settings, items) {
+async function invertBatch(settings, items, mode = 'inverse') {
   const backend = BACKENDS[settings.backend];
   if (!backend) throw new BackendError('setup', `Unknown backend: ${settings.backend}`);
-  const results = parseResults(await backend(settings, items));
+  const results = parseResults(await backend(settings, items, PROMPTS[mode] || SYSTEM_PROMPT));
   // Anything the model silently dropped falls back to the original text so a
   // post never ends up blank.
   for (const item of items) {
@@ -276,10 +312,11 @@ async function invertBatch(settings, items) {
 }
 
 /**
- * Returns { [id]: invertedText } for the requested items, pulling from cache
+ * Returns { [id]: rewrittenText } for the requested items (inverted, or
+ * amplified when mode is 'amplify'), pulling from cache
  * and coalescing concurrent requests for the same status id.
  */
-async function invert(items) {
+async function invert(items, mode) {
   const settings = await loadSettings();
   const cache = await readCache();
   const out = {};
@@ -294,7 +331,7 @@ async function invert(items) {
 
   for (let i = 0; i < missing.length; i += settings.batchSize) {
     const batch = missing.slice(i, i + settings.batchSize);
-    const job = invertBatch(settings, batch);
+    const job = invertBatch(settings, batch, mode);
     const perId = new Map();
     for (const item of batch) {
       const p = job.then((r) => r[item.id]);
@@ -327,7 +364,7 @@ const failure = (err) => ({
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'invert') {
-    invert(msg.items)
+    invert(msg.items, msg.mode === 'amplify' ? 'amplify' : 'inverse')
       .then((results) => {
         recordStatus({ ok: true });
         sendResponse({ ok: true, results });

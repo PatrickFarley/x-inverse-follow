@@ -26,22 +26,29 @@
     flipImages: true,
     invertBio: true,
     renameAuthor: true,
-    namePrefix: 'inverse-'
+    namePrefix: 'inverse-',
+    // 2x-follow, the side feature. Keep in sync with settings.js.
+    amplified: [],
+    amplifyBio: true,
+    boostImages: true,
+    amplifyRename: true,
+    amplifyPrefix: '2x-'
   };
 
   let settings = DEFAULTS;
-  let targets = new Set();
+  let targets = new Set(); // inverse-followed handles
+  let amplified = new Set(); // 2x-followed handles; never also in targets
 
   // Rewrites are keyed by "statusId#textHash", not the status id alone: the
   // timeline shows long posts cut short ("Show more"), and the post's own page
   // shows them in full. Each version of the text gets its own rewrite.
-  const inverted = new Map(); // key -> inverted text
+  const rewritten = new Map(); // key -> rewritten text (inverted or 2x)
   const originals = new Map(); // key -> genuine text
   const requested = new Set(); // keys already sent to the worker
   const failed = new Map(); // key -> { kind, message } from the backend
   const revealed = new Set(); // statusIds the user flipped back to the original
 
-  let queue = new Map(); // key -> text, awaiting dispatch
+  let queue = new Map(); // key -> { text, mode }, awaiting dispatch
   let flushTimer = null;
   let scanScheduled = false;
 
@@ -50,9 +57,11 @@
   function applySettings(raw) {
     settings = { ...DEFAULTS, ...(raw || {}) };
     settings.places = { ...DEFAULTS.places, ...(raw?.places || {}) };
-    targets = new Set(
-      (settings.targets || []).map((t) => String(t).replace(/^@/, '').toLowerCase())
-    );
+    const norm = (list) => (list || []).map((t) => String(t).replace(/^@/, '').toLowerCase());
+    targets = new Set(norm(settings.targets));
+    // The two modes never stack. Writers keep the lists apart; if they ever
+    // overlap anyway, inverse-follow wins.
+    amplified = new Set(norm(settings.amplified).filter((h) => !targets.has(h)));
   }
 
   chrome.storage.local.get('settings').then((got) => {
@@ -100,6 +109,68 @@
     const place = placeFor(location.pathname);
     return place !== 'dms' && !!settings.places[place];
   };
+
+  // ------------------------------------------------------------------ modes
+
+  /**
+   * The two ways to follow someone here. Inverse-follow is the main feature;
+   * 2x-follow ("amplify") is the side feature. Everything mode-specific is in
+   * this table: wording, name prefix, image look and the cache-key suffix
+   * that keeps the two rewrites of one post apart.
+   */
+  const MODES = {
+    inverse: {
+      suffix: '',
+      ing: 'inverse-following',
+      follow: 'Inverse-follow',
+      following: 'Inverse-following',
+      menuStart: (d, other) => `Inverse-follow @${d}${other ? ' instead' : ''}`,
+      menuStop: (d) => `Stop inverse-following @${d}`,
+      toastOn: 'Their posts will be inverted.',
+      titleOn: (d) => `@${d}'s posts are inverted wherever they appear on X. Click to stop. Only this browser knows; X is never told.`,
+      titleOff: (d) => `Invert @${d}'s posts wherever they appear on X. Only this browser knows; X is never told.`,
+      label: 'Inverted',
+      pending: 'Inverting…',
+      back: 'Show inverted',
+      same: 'Nothing to invert',
+      sameTitle: 'The model found no opinion in this post to reverse, so it is shown as written.',
+      doneTitle: (d) => `Rewritten by X Inverse-Follow to argue the opposite. This is not what @${d} wrote.`,
+      failed: 'Couldn’t invert this post.',
+      bio: () => settings.invertBio,
+      prefix: () => (settings.renameAuthor ? settings.namePrefix : ''),
+      look: () => (settings.invertAvatar ? (settings.flipImages ? 'flip' : 'negative') : null)
+    },
+    amplify: {
+      suffix: '#2x',
+      ing: '2x-following',
+      follow: '2x-follow',
+      following: '2x-following',
+      menuStart: (d, other) => `2x-follow @${d}${other ? ' instead' : ''}`,
+      menuStop: (d) => `Stop 2x-following @${d}`,
+      toastOn: 'Their posts will be amplified.',
+      titleOn: (d) => `@${d}'s posts are rewritten with twice the conviction. Click to stop.`,
+      titleOff: (d) => `2x-follow: rewrite @${d}'s posts with twice the conviction. Replaces inverse-follow for them.`,
+      label: '2x',
+      pending: 'Amplifying…',
+      back: 'Show 2x',
+      same: 'Nothing to amplify',
+      sameTitle: 'The model found no claim in this post to amplify, so it is shown as written.',
+      doneTitle: (d) => `Rewritten by X Inverse-Follow to state @${d}'s claims with twice the conviction. This is not what they wrote.`,
+      failed: 'Couldn’t amplify this post.',
+      bio: () => settings.amplifyBio,
+      prefix: () => (settings.amplifyRename ? settings.amplifyPrefix : ''),
+      look: () => (settings.boostImages ? 'boost' : null)
+    }
+  };
+
+  /** 'inverse', 'amplify' or null for one lowercase handle. */
+  const modeOf = (h) => (targets.has(h) ? 'inverse' : amplified.has(h) ? 'amplify' : null);
+
+  /** Every followed handle with its mode, as [handle, mode] pairs. */
+  const followed = () => [
+    ...[...targets].map((h) => [h, 'inverse']),
+    ...[...amplified].map((h) => [h, 'amplify'])
+  ];
 
   /** Short, stable fingerprint of a post's text (FNV-1a, plus length). */
   function hashText(text) {
@@ -187,7 +258,7 @@
    * its signature changes, so repeated scans are no-ops and our own writes
    * cannot drive the MutationObserver into a loop.
    */
-  function render(el, id, key, display, state) {
+  function render(el, id, key, display, state, mode) {
     let box = el.nextElementSibling;
     if (!box || !box.hasAttribute('data-af-box')) {
       box = document.createElement('div');
@@ -195,7 +266,7 @@
       el.after(box);
     }
     const err = failed.get(key);
-    const sig = `${key}|${state}|${err?.kind || ''}|${err?.message || ''}`;
+    const sig = `${key}|${mode}|${state}|${err?.kind || ''}|${err?.message || ''}`;
     if (box.dataset.afSig !== sig) {
       box.dataset.afSig = sig;
       box.dataset.afState = state;
@@ -203,10 +274,10 @@
       if (state === 'done') {
         const text = document.createElement('div');
         text.className = 'af-text';
-        text.textContent = inverted.get(key);
+        text.textContent = rewritten.get(key);
         box.append(text);
       }
-      box.append(buildBar(id, display, state, err));
+      box.append(buildBar(id, display, state, err, mode));
     }
     flag(el, 'data-af-hidden', state === 'done' ? '' : null);
     flag(el, 'data-af-pending', state === 'pending' ? '' : null);
@@ -267,7 +338,8 @@
     other: 'Couldn’t invert this post.'
   };
 
-  function buildBar(id, display, state, err) {
+  function buildBar(id, display, state, err, mode) {
+    const m = MODES[mode];
     const bar = document.createElement('div');
     bar.className = 'af-bar';
     // Clicks on the bar's empty space should not open the post either.
@@ -277,11 +349,11 @@
       const spin = document.createElement('span');
       spin.className = 'af-spinner';
       spin.setAttribute('aria-hidden', 'true');
-      bar.append(spin, tag('Inverting…'));
+      bar.append(spin, tag(m.pending));
       bar.setAttribute('role', 'status');
     } else if (state === 'done') {
-      const t = tag('Inverted', 'af-label');
-      t.title = `Rewritten by X Inverse-Follow to argue the opposite. This is not what @${display} wrote.`;
+      const t = tag(m.label, 'af-label');
+      t.title = m.doneTitle(display);
       bar.append(
         t,
         button('Show original', () => {
@@ -292,18 +364,18 @@
     } else if (state === 'revealed') {
       bar.append(
         tag('Original', 'af-label'),
-        button('Show inverted', () => {
+        button(m.back, () => {
           revealed.delete(id);
           scheduleScan();
         })
       );
     } else if (state === 'same') {
-      const t = tag('Nothing to invert');
-      t.title = 'The model found no opinion in this post to reverse, so it is shown as written.';
+      const t = tag(m.same);
+      t.title = m.sameTitle;
       bar.append(t);
     } else if (state === 'error') {
       const kind = err?.kind || 'other';
-      const t = tag(ERROR_TEXT[kind] || ERROR_TEXT.other);
+      const t = tag(kind === 'other' || !ERROR_TEXT[kind] ? m.failed : ERROR_TEXT[kind]);
       if (err?.message) t.title = err.message;
       bar.append(t);
       if (kind === 'stale') {
@@ -335,14 +407,14 @@
    * first time it is seen. Posts and bios both go through here, so they share
    * the cache, retries and Show original.
    */
-  function stateFor(revealId, key, readText) {
+  function stateFor(revealId, key, readText, mode) {
     if (!originals.has(key)) originals.set(key, readText());
-    if (inverted.has(key)) {
-      if (normalise(inverted.get(key)) === normalise(originals.get(key))) return 'same';
+    if (rewritten.has(key)) {
+      if (normalise(rewritten.get(key)) === normalise(originals.get(key))) return 'same';
       return revealed.has(revealId) ? 'revealed' : 'done';
     }
     if (failed.has(key)) return 'error';
-    enqueue(key, originals.get(key));
+    enqueue(key, originals.get(key), mode);
     return 'pending';
   }
 
@@ -358,18 +430,22 @@
   /** Undo everything we did to one article. */
   function clear(article) {
     for (const el of ownParts(article, '[data-testid="tweetText"]')) clearBox(el);
-    markAuthor(article, false);
+    markAuthor(article, null);
   }
 
-  /** Avatar negative + display-name prefix, applied and cleared together. */
-  function markAuthor(article, on) {
-    paintAvatar(article, on);
-    renameAuthor(article, on);
+  /**
+   * Avatar look + display-name prefix for one post's author, in mode
+   * ('inverse' or 'amplify'), or cleared when mode is null. Applied and
+   * cleared together.
+   */
+  function markAuthor(article, mode) {
+    paintAvatar(article, mode);
+    renameAuthor(article, mode);
   }
 
-  function paintAvatar(article, on) {
+  function paintAvatar(article, mode) {
     const avatar = ownPart(article, '[data-testid="Tweet-User-Avatar"]');
-    if (avatar) setNegative(avatar, on && settings.invertAvatar);
+    if (avatar) setLook(avatar, mode ? MODES[mode].look() : null);
   }
 
   /**
@@ -385,9 +461,13 @@
     }
   }
 
-  /** Shows every image inside el as a negative (and maybe upside down), or restores it. */
-  function setNegative(el, on) {
-    flag(el, 'data-af-negative', on ? (settings.flipImages ? 'flip' : '') : null);
+  /**
+   * How every image inside el is drawn: 'negative', 'flip' (negative and
+   * upside down), 'boost' (2x: richer, harsher, zoomed in), or null for as X
+   * drew it. The look itself is in content.css.
+   */
+  function setLook(el, look) {
+    flag(el, 'data-af-look', look || null);
   }
 
   /**
@@ -403,19 +483,22 @@
   const AVATAR_PREFIX = 'UserAvatar-Container-';
 
   function sweepProfileImages(active) {
-    const on = (handle) => active && settings.invertAvatar && targets.has(handle.toLowerCase());
+    const lookFor = (handle) => {
+      const mode = active && handle ? modeOf(handle.toLowerCase()) : null;
+      return mode ? MODES[mode].look() : null;
+    };
     for (const c of document.querySelectorAll(`[data-testid^="${AVATAR_PREFIX}"]`)) {
       if (c.closest('article[data-testid="tweet"]')) continue;
-      setNegative(c, on(c.getAttribute('data-testid').slice(AVATAR_PREFIX.length)));
+      setLook(c, lookFor(c.getAttribute('data-testid').slice(AVATAR_PREFIX.length)));
     }
     for (const a of document.querySelectorAll('a[href$="/header_photo"]')) {
       const m = a.getAttribute('href').match(/^\/([^/]+)\/header_photo$/);
-      setNegative(a, !!m && on(m[1]));
+      setLook(a, lookFor(m?.[1]));
     }
     // The full-size photo or banner viewer is a modal over the profile.
     const viewer = location.pathname.match(/^\/([^/]+)\/(photo|header_photo)$/);
     for (const modal of document.querySelectorAll('[aria-modal="true"]')) {
-      setNegative(modal, !!viewer && on(viewer[1]));
+      setLook(modal, lookFor(viewer?.[1]));
     }
   }
 
@@ -427,21 +510,22 @@
    * our span restores it exactly. The @handle is deliberately left alone — it
    * is a link target and our own identification key.
    */
-  function renameAuthor(article, on) {
+  function renameAuthor(article, mode) {
     const userName = ownPart(article, '[data-testid="User-Name"]');
     // First child of User-Name is the display-name link; the second holds the
     // @handle and timestamp.
     const holder = userName?.firstElementChild?.querySelector('span');
-    if (holder) setPrefix(holder, on && settings.renameAuthor && !!settings.namePrefix);
+    if (holder) setPrefix(holder, mode ? MODES[mode].prefix() : null);
   }
 
   /**
-   * Adds or removes our prefix span at the start of holder. owner marks
+   * Puts our prefix span (text) at the start of holder, or removes it when
+   * text is empty. owner marks
    * prefixes placed by sweepNames, which removes its own stale ones.
    */
-  function setPrefix(holder, on, owner = null) {
+  function setPrefix(holder, text, owner = null) {
     const existing = holder.querySelector(':scope > [data-af-prefix]');
-    if (!on) {
+    if (!text) {
       existing?.remove();
       return;
     }
@@ -451,7 +535,7 @@
       prefix.setAttribute('data-af-prefix', '');
       holder.prepend(prefix);
     }
-    if (prefix.textContent !== settings.namePrefix) prefix.textContent = settings.namePrefix;
+    if (prefix.textContent !== text) prefix.textContent = text;
     if (owner && prefix.dataset.afOwner !== owner) prefix.dataset.afOwner = owner;
   }
 
@@ -494,34 +578,38 @@
    */
   function sweepNames(active) {
     const placed = new Set();
-    const mark = (holder, handle) => {
+    const mark = (holder, handle, text) => {
       if (!holder) return;
-      setPrefix(holder, true, handle);
+      setPrefix(holder, text, handle);
       placed.add(holder);
     };
 
-    if (active && settings.renameAuthor && settings.namePrefix) {
-      for (const t of targets) {
+    if (active) {
+      for (const [t, mode] of followed()) {
+        const text = MODES[mode].prefix();
+        if (!text) continue;
         for (const a of document.querySelectorAll(`a[href="${CSS.escape(`/${t}`)}" i]`)) {
           if (a.closest(NAME_SKIP)) continue;
-          mark(nameHolder(a), t);
+          mark(nameHolder(a), t, text);
         }
       }
 
       const h = profileHandle();
-      if (h && targets.has(h.toLowerCase())) {
+      const mode = h ? modeOf(h.toLowerCase()) : null;
+      const text = mode ? MODES[mode].prefix() : '';
+      if (text) {
         const column = document.querySelector('[data-testid="primaryColumn"]');
         const header = column?.querySelector('[data-testid="UserName"]');
         const holder = header && nameHolder(header);
         if (holder) {
-          mark(holder, h.toLowerCase());
+          mark(holder, h.toLowerCase(), text);
           // The sticky bar above the banner repeats the name in an h2. Match
           // it by text, so no other heading in the column is touched.
           const name = bareName(holder);
           for (const h2 of column.querySelectorAll('h2[role="heading"]')) {
             const hold = nameHolder(h2);
             if (hold && bareName(hold) === name) {
-              mark(hold, h.toLowerCase());
+              mark(hold, h.toLowerCase(), text);
               break;
             }
           }
@@ -558,15 +646,16 @@
       const owner = bioOwner(el);
       const handle = owner?.toLowerCase();
       const raw = el.textContent;
-      if (!active || !settings.invertBio || !handle || !targets.has(handle) || !raw.trim()) {
+      const mode = active && handle ? modeOf(handle) : null;
+      if (!mode || !MODES[mode].bio() || !raw.trim()) {
         clearBox(el);
         continue;
       }
       const revealId = `bio:${handle}`;
-      const key = `${revealId}#${hashText(raw)}`;
-      const state = stateFor(revealId, key, () => el.innerText.trim() || raw.trim());
+      const key = `${revealId}#${hashText(raw)}${MODES[mode].suffix}`;
+      const state = stateFor(revealId, key, () => el.innerText.trim() || raw.trim(), mode);
       if (state === 'same') clearBox(el);
-      else render(el, revealId, key, owner, state);
+      else render(el, revealId, key, owner, state, mode);
     }
   }
 
@@ -578,7 +667,7 @@
   // match the page. Matching is on X's English titles; others are left alone.
   let titleOurs = null; // the last title we wrote
   let titleBase = null; // X's own title that it replaced
-  let focal = null; // { handle, key, state } of the post a status page is about
+  let focal = null; // { handle, key, state, mode } of the post a status page is about
 
   function syncTitle(active) {
     const current = document.title;
@@ -595,14 +684,15 @@
 
   function titleFor(base) {
     if (!base) return null;
-    const prefix = settings.renameAuthor ? settings.namePrefix || '' : '';
     // Keep an unread count such as "(3) " in front.
     const [, count = '', rest] = base.match(/^(\(\d+\+?\) )?([\s\S]*)$/);
     const place = placeFor(location.pathname);
 
     if (place === 'profiles') {
       const h = location.pathname.split('/')[1].toLowerCase();
-      if (!prefix || !targets.has(h)) return null;
+      const mode = modeOf(h);
+      const prefix = mode ? MODES[mode].prefix() : '';
+      if (!prefix) return null;
       // Titles vary by tab ("Jane Doe (@jane)", "Media posts by Jane Doe
       // (@jane)"), so find the name the profile header shows and prefix
       // exactly that. Pages without the header are left alone.
@@ -614,7 +704,8 @@
       return `${count}${rest.slice(0, at)}${prefix}${rest.slice(at)}`;
     }
 
-    if (place === 'posts' && focal && targets.has(focal.handle)) {
+    if (place === 'posts' && focal) {
+      const prefix = MODES[focal.mode].prefix() || '';
       const quoted = rest.match(/^([\s\S]*?) on X: "([\s\S]*)" \/ X$/);
       const bare = quoted ? null : rest.match(/^([\s\S]*?) on X \/ X$/);
       const name = quoted?.[1] ?? bare?.[1];
@@ -625,7 +716,7 @@
       // than the genuine post.
       if (focal.state === 'pending') return `${count}${who} on X / X`;
       if (focal.state === 'done') {
-        const text = normalise(inverted.get(focal.key) || '');
+        const text = normalise(rewritten.get(focal.key) || '');
         const clipped = text.length > 200 ? `${text.slice(0, 199)}…` : text;
         return `${count}${who} on X: "${clipped}" / X`;
       }
@@ -636,33 +727,48 @@
 
   // --------------------------------------------------------- target list
 
-  /** Flips one handle in the stored list; resolves to the new state. */
-  async function toggleTarget(handle) {
+  /**
+   * Puts one handle in mode ('inverse' or 'amplify'), out of the other list,
+   * or out of both when mode is null. Resolves to the mode it had before, so
+   * Undo can put it back exactly. Same rule as withMode() in settings.js.
+   */
+  async function setMode(handle, mode) {
     const h = handle.toLowerCase();
     const { settings: stored } = await chrome.storage.local.get('settings');
-    const current = (stored?.targets || []).map((t) => String(t).replace(/^@/, '').toLowerCase());
-    const on = !current.includes(h);
-    const next = on ? [...current, h] : current.filter((t) => t !== h);
+    const s = stored || {};
+    const norm = (list) => (list || []).map((t) => String(t).replace(/^@/, '').toLowerCase());
+    const prev = norm(s.targets).includes(h) ? 'inverse' : norm(s.amplified).includes(h) ? 'amplify' : null;
+    const nextTargets = norm(s.targets).filter((t) => t !== h);
+    const nextAmplified = norm(s.amplified).filter((t) => t !== h);
+    if (mode === 'inverse') nextTargets.push(h);
+    if (mode === 'amplify') nextAmplified.push(h);
     // The storage listener picks this up and re-renders everything on screen.
-    await chrome.storage.local.set({ settings: { ...(stored || {}), targets: next } });
-    return on;
+    await chrome.storage.local.set({ settings: { ...s, targets: nextTargets, amplified: nextAmplified } });
+    return prev;
   }
 
-  /** Toggle plus a confirmation toast with Undo. Shared by every entry point. */
-  async function toggleWithToast(handle, display) {
-    let on;
+  const capitalise = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+  /**
+   * Turns mode on for handle (switching from the other mode if need be), or
+   * off if it is already on, then confirms with a toast that has Undo.
+   * Shared by every entry point.
+   */
+  async function toggleWithToast(handle, display, mode) {
+    const next = modeOf(handle.toLowerCase()) === mode ? null : mode;
+    let prev;
     try {
-      on = await toggleTarget(handle);
+      prev = await setMode(handle, next);
     } catch {
       showToast('X Inverse-Follow was updated. Reload this page to use it.');
       return;
     }
-    showToast(
-      on
-        ? `Inverse-following @${display}. Their posts will be inverted.`
-        : `Stopped inverse-following @${display}.`,
-      { label: 'Undo', run: () => toggleTarget(handle) }
-    );
+    const text = !next
+      ? `Stopped ${MODES[mode].ing} @${display}.`
+      : prev
+        ? `${capitalise(MODES[next].ing)} @${display} instead of ${MODES[prev].ing}.`
+        : `${capitalise(MODES[next].ing)} @${display}. ${MODES[next].toastOn}`;
+    showToast(text, { label: 'Undo', run: () => setMode(handle, prev) });
   }
 
   let toastTimer = null;
@@ -709,12 +815,14 @@
   }
 
   /**
-   * Inverse-following is a purely local list, so it gets its own control rather
-   * than touching X's Follow button. Sits next to it on the profile header.
+   * Inverse-following is a purely local list, so it gets its own controls
+   * rather than touching X's Follow button: "Inverse-follow", and the smaller
+   * side feature "2x-follow", next to Follow on the profile header. They are
+   * sized down from X's buttons so both fit beside it.
    */
   function syncProfileButton() {
     const handle = profileHandle();
-    const existing = document.getElementById('af-profile-toggle');
+    const existing = document.getElementById('af-profile-controls');
     const column = document.querySelector('[data-testid="primaryColumn"]');
 
     const followBtn = handle && column
@@ -727,33 +835,43 @@
     }
 
     const anchor = followBtn.closest('[data-testid="placementTracking"]') || followBtn;
-    const on = targets.has(handle.toLowerCase());
+    const h = handle.toLowerCase();
 
-    let btn = existing;
-    if (!btn || btn.dataset.handle !== handle.toLowerCase() || btn.parentElement !== anchor.parentElement) {
+    let wrap = existing;
+    if (!wrap || wrap.dataset.handle !== h || wrap.parentElement !== anchor.parentElement) {
       existing?.remove();
-      btn = document.createElement('button');
-      btn.id = 'af-profile-toggle';
-      btn.type = 'button';
-      btn.dataset.handle = handle.toLowerCase();
-      btn.dataset.display = handle;
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleWithToast(btn.dataset.handle, btn.dataset.display);
-      });
-      anchor.before(btn);
+      wrap = document.createElement('span');
+      wrap.id = 'af-profile-controls';
+      wrap.dataset.handle = h;
+      for (const mode of ['inverse', 'amplify']) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'af-profile-btn';
+        btn.dataset.mode = mode;
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleWithToast(h, handle, mode);
+        });
+        wrap.append(btn);
+      }
+      anchor.before(wrap);
     }
-    const label = on ? 'Inverse-following' : 'Inverse-follow';
-    if (btn.textContent !== label) btn.textContent = label;
-    // The header around the button has no font of its own; borrow X's from
-    // the Follow button so ours does not fall back to the browser's serif.
+
+    // The header around the buttons has no font of its own; borrow X's from
+    // the Follow button so ours do not fall back to the browser's serif.
     const font = getComputedStyle(followBtn.querySelector('span') || followBtn).fontFamily;
-    if (btn.style.fontFamily !== font) btn.style.fontFamily = font;
-    btn.classList.toggle('af-on', on);
-    btn.title = on
-      ? `@${handle}'s posts are inverted wherever they appear on X. Click to stop. Only this browser knows; X is never told.`
-      : `Invert @${handle}'s posts wherever they appear on X. Only this browser knows; X is never told.`;
+    if (wrap.style.fontFamily !== font) wrap.style.fontFamily = font;
+    const current = modeOf(h);
+    for (const btn of wrap.children) {
+      const m = MODES[btn.dataset.mode];
+      const on = current === btn.dataset.mode;
+      const label = on ? m.following : m.follow;
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.classList.toggle('af-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.title = on ? m.titleOn(handle) : m.titleOff(handle);
+    }
   }
 
   // ------------------------------------------------- post "⋯" menu item
@@ -787,7 +905,12 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // Two opposed arrows: "the opposite of what they said".
-  const ICON_PATH = 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z';
+  const ICONS = {
+    // Two opposed arrows: inverse-follow.
+    inverse: 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
+    // A rising line: 2x-follow.
+    amplify: 'M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z'
+  };
 
   function syncMenu() {
     const dd = document.querySelector('[role="menu"] [data-testid="Dropdown"]');
@@ -798,67 +921,80 @@
       return;
     }
     const ctx = menuContext;
-    let item = dd.querySelector(':scope > [data-af-menuitem]');
+    let ours = [...dd.querySelectorAll(':scope > [data-af-menuitem]')];
     if (!ctx || !dd.textContent.toLowerCase().includes(`@${ctx.handle}`)) {
-      item?.remove();
+      ours.forEach((item) => item.remove());
       return;
     }
 
-    const natives = [...dd.querySelectorAll(':scope > [role="menuitem"]:not([data-af-menuitem])')];
-    if (!item) {
-      const template =
-        dd.querySelector(':scope > [data-testid="block"]') ||
-        natives.find((n) => n.tagName === 'DIV' && n.querySelector('svg') && n.querySelector('span'));
-      if (!template) return;
-
-      item = template.cloneNode(true);
-      // The template may be the hovered or focused item and carry X's
-      // highlight class. Keep only the classes every plain item shares.
-      const plain = natives.filter((n) => n.tagName === 'DIV');
-      item.className = [...template.classList].filter((c) => plain.every((n) => n.classList.contains(c))).join(' ');
-      item.removeAttribute('data-testid');
-      item.setAttribute('data-af-menuitem', '');
-      item.setAttribute('role', 'menuitem');
-      item.setAttribute('tabindex', '0');
-
-      const svg = item.querySelector('svg');
-      if (svg) {
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.replaceChildren();
-        const g = document.createElementNS(SVG_NS, 'g');
-        const path = document.createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', ICON_PATH);
-        g.append(path);
-        svg.append(g);
-      }
-
-      const activate = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu();
-        toggleWithToast(item.dataset.handle, item.dataset.display);
-      };
-      item.addEventListener('click', activate);
-      item.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') activate(e);
-      });
-
+    // Two items, main feature first: "Inverse-follow @x", then "2x-follow @x".
+    if (ours.length !== 2) {
+      ours.forEach((item) => item.remove());
+      const natives = [...dd.querySelectorAll(':scope > [role="menuitem"]')];
       const block = dd.querySelector(':scope > [data-testid="block"]');
-      (block || natives[natives.length - 1]).after(item);
+      const template =
+        block || natives.find((n) => n.tagName === 'DIV' && n.querySelector('svg') && n.querySelector('span'));
+      if (!template) return;
+      let after = block || natives[natives.length - 1];
+      for (const mode of ['inverse', 'amplify']) {
+        const item = makeMenuItem(template, natives, mode);
+        after.after(item);
+        after = item;
+      }
       wireMenuKeys(dd);
+      ours = [...dd.querySelectorAll(':scope > [data-af-menuitem]')];
     }
 
-    item.dataset.handle = ctx.handle;
-    item.dataset.display = ctx.display;
-    const label = targets.has(ctx.handle)
-      ? `Stop inverse-following @${ctx.display}`
-      : `Inverse-follow @${ctx.display}`;
-    const span = item.querySelector('span');
-    if (span && span.textContent !== label) span.textContent = label;
-    // Our hover colour is a faint wash of the menu's own text colour, which
-    // matches X's highlight in every theme.
-    const fg = getComputedStyle(span || item).color;
-    if (item.style.getPropertyValue('--af-fg') !== fg) item.style.setProperty('--af-fg', fg);
+    const current = modeOf(ctx.handle);
+    for (const item of ours) {
+      const mode = item.dataset.afMenuitem;
+      item.dataset.handle = ctx.handle;
+      item.dataset.display = ctx.display;
+      const label =
+        current === mode ? MODES[mode].menuStop(ctx.display) : MODES[mode].menuStart(ctx.display, !!current);
+      const span = item.querySelector('span');
+      if (span && span.textContent !== label) span.textContent = label;
+      // Our hover colour is a faint wash of the menu's own text colour, which
+      // matches X's highlight in every theme.
+      const fg = getComputedStyle(span || item).color;
+      if (item.style.getPropertyValue('--af-fg') !== fg) item.style.setProperty('--af-fg', fg);
+    }
+  }
+
+  /** One menu item for mode, cloned from a native item so it looks native. */
+  function makeMenuItem(template, natives, mode) {
+    const item = template.cloneNode(true);
+    // The template may be the hovered or focused item and carry X's
+    // highlight class. Keep only the classes every plain item shares.
+    const plain = natives.filter((n) => n.tagName === 'DIV');
+    item.className = [...template.classList].filter((c) => plain.every((n) => n.classList.contains(c))).join(' ');
+    item.removeAttribute('data-testid');
+    item.setAttribute('data-af-menuitem', mode);
+    item.setAttribute('role', 'menuitem');
+    item.setAttribute('tabindex', '0');
+
+    const svg = item.querySelector('svg');
+    if (svg) {
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.replaceChildren();
+      const g = document.createElementNS(SVG_NS, 'g');
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', ICONS[mode]);
+      g.append(path);
+      svg.append(g);
+    }
+
+    const activate = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+      toggleWithToast(item.dataset.handle, item.dataset.display, mode);
+    };
+    item.addEventListener('click', activate);
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') activate(e);
+    });
+    return item;
   }
 
   /**
@@ -900,22 +1036,27 @@
 
   // ---------------------------------------------------------------- queue
 
-  function enqueue(id, text) {
+  function enqueue(id, text, mode) {
     if (requested.has(id) || failed.has(id)) return;
-    queue.set(id, text);
+    queue.set(id, { text, mode });
     if (!flushTimer) flushTimer = setTimeout(flush, 120);
   }
 
-  async function flush() {
+  /** Sends everything queued, one request per mode, since each has its own prompt. */
+  function flush() {
     flushTimer = null;
-    const items = [...queue.entries()].map(([id, text]) => ({ id, text }));
+    const byMode = {};
+    for (const [id, { text, mode }] of queue) (byMode[mode] ||= []).push({ id, text });
     queue = new Map();
-    if (!items.length) return;
+    for (const [mode, items] of Object.entries(byMode)) send(items, mode);
+  }
+
+  async function send(items, mode) {
     for (const item of items) requested.add(item.id);
 
     let res;
     try {
-      res = await sendToWorker({ type: 'invert', items });
+      res = await sendToWorker({ type: 'invert', items, mode });
     } catch (err) {
       // After the extension is reloaded or updated, this old copy of the
       // content script can no longer reach the worker.
@@ -930,7 +1071,7 @@
       scheduleScan();
       return;
     }
-    for (const [id, text] of Object.entries(res.results)) inverted.set(id, text);
+    for (const [id, text] of Object.entries(res.results)) rewritten.set(id, text);
     scheduleScan();
   }
 
@@ -953,7 +1094,8 @@
       const { id, handle, display } = identify(article);
       if (!id || !handle) continue;
 
-      if (!active || !targets.has(handle)) {
+      const mode = active ? modeOf(handle) : null;
+      if (!mode) {
         clear(article);
         continue;
       }
@@ -973,21 +1115,21 @@
       // not we have hidden the element, so hiding it cannot change the key.
       const blocks = ownParts(article, '[data-testid="tweetText"]').filter((el) => el.textContent.trim());
       if (!blocks.length) {
-        // Media-only post: no text to invert, but the author still gets the
-        // negative avatar and the renamed byline.
-        markAuthor(article, true);
+        // Media-only post: no text to rewrite, but the author still gets the
+        // avatar look and the renamed byline.
+        markAuthor(article, mode);
         continue;
       }
       let anyOk = false;
       blocks.forEach((el, i) => {
         const raw = el.textContent;
-        const key = `${id}#${hashText(raw)}`;
-        const state = stateFor(id, key, () => el.innerText.trim() || raw.trim());
+        const key = `${id}#${hashText(raw)}${MODES[mode].suffix}`;
+        const state = stateFor(id, key, () => el.innerText.trim() || raw.trim(), mode);
         if (state !== 'error') anyOk = true;
-        if (id === statusId && i === 0) focal = { handle, key, state };
-        render(el, id, key, display, state);
+        if (id === statusId && i === 0) focal = { handle, key, state, mode };
+        render(el, id, key, display, state, mode);
       });
-      markAuthor(article, anyOk);
+      markAuthor(article, anyOk ? mode : null);
     }
     syncTitle(active);
 
@@ -1024,13 +1166,14 @@
       routeActive: routeActive(),
       enabled: settings.enabled,
       targets: [...targets],
+      amplified: [...amplified],
       counts: {
         articles: articles.length,
         tweetText: document.querySelectorAll('[data-testid="tweetText"]').length,
         userName: document.querySelectorAll('[data-testid="User-Name"]').length,
         avatar: document.querySelectorAll('[data-testid="Tweet-User-Avatar"]').length,
         identified: identified.filter((i) => i.id && i.handle).length,
-        matched: identified.filter((i) => i.handle && targets.has(i.handle)).length,
+        matched: identified.filter((i) => i.handle && modeOf(i.handle)).length,
         polls: document.querySelectorAll('article [data-testid="cardPoll"]').length,
         // Posts showing two text blocks of their own: usually a translation.
         twoTextBlocks: articles.filter((a) => ownParts(a, '[data-testid="tweetText"]').length > 1).length,
@@ -1050,7 +1193,7 @@
       pending: requested.size,
       failed: failed.size,
       lastError: lastError ? lastError.kind : null,
-      cached: inverted.size
+      cached: rewritten.size
     };
   }
 
@@ -1062,7 +1205,13 @@
     return false;
   });
 
-  globalThis.__inverseFollow = { probe, scan, settings: () => settings, targets: () => [...targets] };
+  globalThis.__inverseFollow = {
+    probe,
+    scan,
+    settings: () => settings,
+    targets: () => [...targets],
+    amplified: () => [...amplified]
+  };
 
   // `__inverseFollow` lives in the content script's isolated world, so the page
   // console cannot see it without switching the devtools context dropdown.
