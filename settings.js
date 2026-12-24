@@ -3,18 +3,30 @@
 
 export const DEFAULTS = {
   enabled: true,
-  backend: 'ollama', // 'ollama' | 'anthropic' | 'openai'
+  // Hosted Anthropic is the easiest setup for most people: paste one key.
+  backend: 'anthropic', // 'anthropic' | 'openai' | 'ollama'
   targets: [], // lowercase handles, no leading @
-  routes: ['/home'], // pathname prefixes where inversion is active
+  // Where inversion runs; everywhere by default, since "Show original" is the
+  // way back to the genuine text. Direct messages are never touched. Keep in
+  // sync with DEFAULTS.places and placeFor() in content.js.
+  places: {
+    home: true,
+    posts: true,
+    profiles: true,
+    notifications: true,
+    search: true,
+    lists: true,
+    other: true
+  },
   invertAvatar: true,
-  avatarFilter: 'invert(1)', // try 'invert(1) hue-rotate(180deg)' to keep hues
+  flipImages: true, // and upside down
+  invertBio: true,
   renameAuthor: true,
   namePrefix: 'inverse-', // display name becomes "inverse-Jane Doe"
-  showBadge: true,
   batchSize: 8,
   anthropic: {
     apiKey: '',
-    model: 'claude-haiku-4-5-20251001'
+    model: 'claude-haiku-5-5'
   },
   ollama: {
     baseUrl: 'http://localhost:11434',
@@ -29,16 +41,46 @@ export const DEFAULTS = {
   }
 };
 
+// Earlier versions' default model ids, upgraded on read. Only a stored value
+// equal to an old *default* is changed; a model the user typed is kept.
+const RETIRED_DEFAULTS = { 'claude-haiku-4-5-20251001': DEFAULTS.anthropic.model };
+
 export async function loadSettings() {
   const stored = await chrome.storage.local.get('settings');
   const s = stored.settings || {};
+  const anthropic = { ...DEFAULTS.anthropic, ...(s.anthropic || {}) };
+  anthropic.model = RETIRED_DEFAULTS[anthropic.model] || anthropic.model;
   return {
     ...DEFAULTS,
     ...s,
-    anthropic: { ...DEFAULTS.anthropic, ...(s.anthropic || {}) },
+    places: { ...DEFAULTS.places, ...(s.places || {}) },
+    anthropic,
     ollama: { ...DEFAULTS.ollama, ...(s.ollama || {}) },
     openai: { ...DEFAULTS.openai, ...(s.openai || {}) }
   };
+}
+
+/** The places a user can switch inversion on for, in display order. */
+export const PLACES = [
+  { key: 'home', label: 'Home timeline', short: 'Home' },
+  { key: 'posts', label: 'A post’s own page and its replies', short: 'post pages' },
+  { key: 'profiles', label: 'Profiles, including their bio, photo and banner', short: 'profiles' },
+  { key: 'notifications', label: 'Notifications', short: 'notifications' },
+  { key: 'search', label: 'Search and hashtags', short: 'search' },
+  { key: 'lists', label: 'Lists', short: 'lists' },
+  { key: 'other', label: 'Everywhere else (bookmarks, Explore, communities…)', short: 'other pages' }
+];
+
+/**
+ * Whether the chosen backend has what it needs to make a call. Ollama and
+ * local endpoints need no key, so they count as configured.
+ */
+export function isConfigured(s) {
+  if (s.backend === 'anthropic') return !!s.anthropic.apiKey;
+  if (s.backend === 'openai') {
+    return !!s.openai.apiKey || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(s.openai.baseUrl);
+  }
+  return s.backend === 'ollama';
 }
 
 export async function saveSettings(settings) {

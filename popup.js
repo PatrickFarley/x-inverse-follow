@@ -1,28 +1,19 @@
-// Action popup: master switch, one-click anti-follow for the profile you are
-// looking at, and the current target list. Not a module — popups load fine
-// either way, but plain script keeps it consistent with content.js.
+// Action popup: master switch, setup/error banner, one-click inverse-follow for
+// the profile you are looking at, and the current target list.
+
+import { loadSettings, isConfigured, PLACES } from './settings.js';
 
 // Paths that look like a handle but are not. Kept in sync with content.js.
 const RESERVED = new Set([
   'home', 'explore', 'notifications', 'messages', 'settings', 'compose',
-  'search', 'i', 'bookmarks', 'jobs', 'lists', 'topics', 'tos', 'privacy'
+  'search', 'i', 'bookmarks', 'jobs', 'lists', 'topics', 'tos', 'privacy',
+  'hashtag', 'communities', 'premium', 'login', 'logout', 'signup', 'account',
+  'help', 'about', 'download', 'grok', 'chat'
 ]);
 
 const $ = (id) => document.getElementById(id);
 
-async function getSettings() {
-  const { settings } = await chrome.storage.local.get('settings');
-  return {
-    enabled: true,
-    backend: 'ollama',
-    targets: [],
-    routes: ['/home'],
-    ...(settings || {}),
-    ollama: { model: 'llama3.1:8b', ...(settings?.ollama || {}) },
-    anthropic: { model: 'claude-haiku-4-5-20251001', ...(settings?.anthropic || {}) },
-    openai: { model: '', ...(settings?.openai || {}) }
-  };
-}
+const getSettings = loadSettings;
 
 async function patch(changes) {
   const { settings } = await chrome.storage.local.get('settings');
@@ -38,28 +29,30 @@ const activeTab = async () =>
  */
 async function renderDiagnostics() {
   const diag = $('diag');
+  const wrap = $('diagwrap');
   const tab = await activeTab();
   if (!tab?.url || !/(^|\.)(x|twitter)\.com$/.test(new URL(tab.url).hostname)) {
-    diag.hidden = true;
+    wrap.hidden = true;
     return;
   }
   let p = null;
   try {
     p = await chrome.tabs.sendMessage(tab.id, { type: 'probe' });
   } catch {
-    diag.hidden = false;
-    diag.textContent = 'Content script not loaded on this tab — reload the page.';
+    wrap.hidden = false;
+    wrap.open = true;
+    diag.textContent = 'Not running on this tab yet. Reload the X page.';
     return;
   }
   if (!p) return;
   const c = p.counts;
   const warn = (label, n) => (n ? `${label} ${n}` : `<b>${label} 0</b>`);
-  diag.hidden = false;
+  wrap.hidden = false;
   diag.innerHTML =
     `${p.path} · ${p.routeActive ? 'route active' : '<b>route inactive</b>'}\n` +
     `${warn('posts', c.articles)} · ${warn('identified', c.identified)} · ` +
     `${warn('text', c.tweetText)} · ${warn('name', c.userName)} · ${warn('avatar', c.avatar)}\n` +
-    `matched ${c.matched}${c.matched ? '' : ' (no anti-followed account on screen)'}` +
+    `matched ${c.matched}${c.matched ? '' : ' (no inverse-followed account on screen)'}` +
     (p.failed ? ` · <b>failed ${p.failed}</b>` : '') +
     (p.pending ? ` · pending ${p.pending}` : '') +
     // When posts exist but none could be identified, the parsing is at fault
@@ -95,13 +88,54 @@ function modelLabel(s) {
   return `v${v} · ${model ? `${s.backend} · ${model}` : s.backend}`;
 }
 
+// Plain-language headline per failure kind (see BackendError in background.js).
+const FAILURE_TEXT = {
+  setup: 'Finish setup →',
+  auth: 'Your API key was rejected →',
+  network: 'Can’t reach the model →',
+  rate: 'The model is rate-limiting you →',
+  other: 'Inversion is failing →'
+};
+
+/** Setup nudge, or the last backend failure, as one clickable banner. */
+async function renderBanner(s) {
+  const banner = $('banner');
+  const { status } = await chrome.storage.local.get('status');
+  banner.classList.remove('bad');
+  if (!isConfigured(s)) {
+    banner.hidden = false;
+    banner.innerHTML = '<b>Finish setup →</b><br>Connect an AI model so posts can be inverted.';
+  } else if (status && !status.ok) {
+    banner.hidden = false;
+    banner.classList.add('bad');
+    banner.textContent = '';
+    const b = document.createElement('b');
+    b.textContent = FAILURE_TEXT[status.kind] || FAILURE_TEXT.other;
+    const detail = document.createElement('div');
+    detail.className = 'detail';
+    detail.textContent = String(status.error || '').slice(0, 140);
+    banner.append(b, detail);
+  } else {
+    banner.hidden = true;
+  }
+}
+
+/** "inverting everywhere except DMs", or the places that are on, in words. */
+function describePlaces(places) {
+  const names = PLACES.filter((p) => places[p.key]).map((p) => p.short);
+  if (names.length === PLACES.length) return 'inverting everywhere except DMs';
+  if (!names.length) return 'on, but no pages selected';
+  return `inverting on ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`;
+}
+
 async function render() {
   const s = await getSettings();
   const targets = s.targets.map((t) => t.toLowerCase());
+  renderBanner(s);
 
   $('enabled').checked = !!s.enabled;
   $('scope').textContent = s.enabled
-    ? `inverting on ${s.routes.join(', ')}`
+    ? describePlaces(s.places)
     : 'paused — showing genuine posts';
   $('backend').textContent = modelLabel(s);
 
@@ -112,7 +146,7 @@ async function render() {
     current.hidden = false;
     $('currentHandle').textContent = `@${handle}`;
     const btn = $('toggleCurrent');
-    btn.textContent = on ? 'Remove anti-follow' : 'Anti-follow';
+    btn.textContent = on ? 'Remove inverse-follow' : 'Inverse-follow';
     btn.classList.toggle('on', on);
     btn.onclick = async () => {
       const next = on
@@ -130,7 +164,7 @@ async function render() {
   if (!targets.length) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = 'No accounts yet.';
+    li.textContent = 'Nobody yet.';
     list.append(li);
   }
   for (const t of targets) {
@@ -159,9 +193,16 @@ $('enabled').addEventListener('change', async (e) => {
   render();
 });
 
-$('options').addEventListener('click', (e) => {
-  e.preventDefault();
-  chrome.runtime.openOptionsPage();
+for (const id of ['options', 'banner']) {
+  $(id).addEventListener('click', (e) => {
+    e.preventDefault();
+    chrome.runtime.openOptionsPage();
+  });
+}
+
+// Reflect changes made elsewhere (x.com menu, settings page) while open.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.settings || changes.status)) render();
 });
 
 render();

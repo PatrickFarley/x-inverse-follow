@@ -1,46 +1,126 @@
-/* The genuine tweetText node stays in the DOM, hidden, so React keeps owning
-   its children and restoring is a single class removal. */
-[data-testid='tweetText'].af-hidden {
+/* X Inverse-Follow. Under a post everything is one quiet grey; only the
+   controls you act on (profile button, toast) use the accent pink. */
+
+/* Every mark we put on one of X's own elements is a data attribute, never a
+   class: React rewrites an element's class list when its hover or scroll
+   styling changes, which silently dropped our classes, but it leaves
+   attributes it does not manage alone. */
+
+/* The genuine post text or bio stays in the DOM, hidden, so React keeps
+   owning its children and restoring is a single attribute removal. */
+[data-af-hidden] {
   display: none !important;
 }
 
-[data-testid='tweetText'].af-pending {
-  opacity: 0.35;
+/* While a rewrite is in flight the real text stays readable, just quieter. */
+[data-af-pending] {
+  opacity: 0.5;
   transition: opacity 120ms ease-out;
 }
 
-/* Marker so an altered post can never be mistaken for, or screenshotted as, a
-   real one. Outline rather than border: no layout shift. */
-[data-af-text] {
-  outline: 1px solid rgba(249, 24, 128, 0.45);
-  outline-offset: 6px;
-  border-radius: 4px;
+/* Our box, right after the tweetText. --af-fg is the post's own text colour,
+   copied from X's computed style on every scan, so it follows theme changes. */
+[data-af-box] {
+  color: var(--af-fg, inherit);
+  /* Everything we add under a post is one quiet grey, derived from the
+     post's text colour so it reads as secondary in every theme. */
+  --af-quiet: color-mix(in srgb, var(--af-fg, currentColor) 45%, transparent);
 }
 
-.af-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 15px;
-  letter-spacing: 0.04em;
+[data-af-box] > .af-text {
+  white-space: pre-wrap;
+}
+
+[data-af-box] > .af-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--af-quiet);
+}
+
+.af-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* "INVERTED": small caps-style marker, same grey as the rest of the bar. */
+.af-tag.af-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  vertical-align: 2px;
-  color: rgb(249, 24, 128);
-  background: rgba(249, 24, 128, 0.12);
-  white-space: nowrap;
+  cursor: help;
 }
 
-/* Inherits the display name's weight and size; accent colour marks it as ours. */
-[data-af-prefix] {
-  color: rgb(249, 24, 128);
+.af-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
-[data-testid='Tweet-User-Avatar'].af-negative img,
-[data-testid='Tweet-User-Avatar'].af-negative [style*='background-image'] {
-  filter: var(--af-avatar-filter, invert(1));
+.af-link:hover {
+  text-decoration: underline;
+}
+
+.af-link:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.af-spinner {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: af-spin 0.8s linear infinite;
+}
+
+@keyframes af-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* The name prefix ([data-af-prefix]) inherits the display name's own colour,
+   weight and size: no styling of its own. */
+
+/* Profile photos and banners of inverse-followed accounts. !important
+   because X sets an inline `filter: brightness(1)` on the background-image
+   div that actually paints the picture. */
+[data-af-negative] img,
+[data-af-negative] [style*='background-image'] {
+  filter: invert(1) !important;
+}
+
+/* Upside down as well, when that option is on. */
+[data-af-negative='flip'] img,
+[data-af-negative='flip'] [style*='background-image'] {
+  transform: scaleY(-1) !important;
+}
+
+/* Our item in a post's ⋯ menu. Layout, padding and type come from the cloned
+   native item; only the highlight is ours, a faint wash of the menu's text
+   colour, which is what X's own highlight is in every theme. */
+[data-af-menuitem]:hover,
+[data-af-menuitem]:focus-visible,
+[data-af-menuitem]:focus {
+  background-color: color-mix(in srgb, var(--af-fg, currentColor) 3%, transparent);
 }
 
 /* Profile-header control, sized to sit beside X's own Follow button. */
@@ -74,4 +154,44 @@
 
 #af-profile-toggle.af-on:hover {
   background: rgb(222, 18, 112);
+}
+
+/* Confirmation toast, styled after X's own (bottom centre, brand fill). */
+#af-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 4px;
+  background: rgb(249, 24, 128);
+  color: #fff;
+  font: 15px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+#af-toast.af-show {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#af-toast button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }

@@ -2,105 +2,266 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>X Anti-Follow</title>
+    <title>X Inverse-Follow — Settings</title>
     <style>
-      :root { color-scheme: light dark; }
+      :root {
+        color-scheme: light dark;
+        --accent: rgb(249, 24, 128);
+        --line: rgba(128, 128, 128, 0.28);
+        --soft: rgba(128, 128, 128, 0.1);
+      }
+      input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px; }
       body {
-        font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
-        max-width: 620px;
-        margin: 32px auto;
+        font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        max-width: 640px;
+        margin: 32px auto 64px;
         padding: 0 20px;
       }
-      h1 { font-size: 18px; margin-bottom: 4px; }
-      h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .6; margin: 28px 0 8px; }
-      label { display: block; margin: 10px 0 4px; font-weight: 600; }
-      input[type='text'], input[type='password'], textarea, select {
-        width: 100%; padding: 7px 9px; font: inherit; box-sizing: border-box;
-        border: 1px solid rgba(128,128,128,.4); border-radius: 6px; background: transparent; color: inherit;
+      header { display: flex; align-items: center; gap: 12px; }
+      header img { width: 36px; height: 36px; }
+      h1 { font-size: 20px; margin: 0; }
+      .lede { opacity: 0.7; margin: 6px 0 0; }
+      h2 { font-size: 16px; margin: 0 0 4px; }
+      section { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-top: 20px; }
+      section > .hint:first-of-type { margin-top: 0; }
+      label { display: block; margin: 12px 0 4px; font-weight: 600; }
+      input[type='text'], input[type='password'], select {
+        width: 100%; padding: 8px 10px; font: inherit; box-sizing: border-box;
+        border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit;
       }
-      textarea { min-height: 76px; resize: vertical; font-family: ui-monospace, monospace; }
-      .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+      input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
       .row label { margin: 0; font-weight: 400; }
-      .hint { opacity: .6; font-size: 12px; margin-top: 4px; }
-      button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; cursor: pointer; }
-      button.primary { background: rgb(29,155,240); border-color: rgb(29,155,240); color: #fff; font-weight: 600; }
-      .actions { display: flex; gap: 8px; margin-top: 24px; align-items: center; }
-      #status { font-size: 13px; opacity: .8; }
-      pre { background: rgba(128,128,128,.12); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; }
-      fieldset { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; padding: 4px 14px 14px; margin: 0 0 12px; }
-      legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+      .hint { opacity: 0.65; font-size: 12.5px; margin-top: 4px; }
+      a { color: var(--accent); }
+      code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--soft); padding: 1px 4px; border-radius: 4px; }
+      button {
+        font: inherit; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
+        background: transparent; color: inherit; cursor: pointer; font-weight: 600;
+      }
+      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      .modelpick { display: flex; gap: 8px; }
+      .modelpick select { flex: 1; }
+      .modelpick .refresh { padding: 4px 12px; font-size: 15px; line-height: 1; }
+      select option { background: Canvas; color: CanvasText; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+
+      /* Card pickers (provider, photo effect): one card selected. */
+      .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+      .cards label {
+        margin: 0; font-weight: 400; border: 1px solid var(--line); border-radius: 10px;
+        padding: 10px 12px; cursor: pointer;
+      }
+      .cards label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+      .cards label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .cards input { position: absolute; opacity: 0; pointer-events: none; }
+      .cards b { display: block; }
+      .cards span { font-size: 12px; opacity: 0.65; }
+      .cards.effects label { display: flex; align-items: center; gap: 10px; }
+      .cards.effects img { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+      .cards.effects .fx-negative { filter: invert(1); }
+      .cards.effects .fx-flip { filter: invert(1); transform: scaleY(-1); }
+
+      /* Group headings inside a section. */
+      h3 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; margin: 20px 0 6px; }
+      h3:first-of-type { margin-top: 14px; }
+      .fixed { display: flex; gap: 8px; margin: 10px 0; }
+      .fixed .tick { color: var(--accent); font-weight: 700; width: 16px; text-align: center; flex: none; }
+      .sublabel { font-weight: 400; opacity: 0.65; }
+      input[type='text'].inline { width: 9em; padding: 3px 8px; }
+      input:disabled { opacity: 0.5; }
+
+      /* Master switch in the header. */
+      .switch { margin: 0 0 0 auto; display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; flex: none; align-self: flex-start; }
+      .switch input { position: absolute; opacity: 0; pointer-events: none; }
+      .switch .track { width: 40px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background 150ms; }
+      .switch .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 150ms; }
+      .switch input:checked + .track { background: var(--accent); }
+      .switch input:checked + .track::after { transform: translateX(18px); }
+      .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .offnote { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--soft); font-size: 13px; }
+      fieldset { border: 0; padding: 0; margin: 4px 0 0; }
+
+      /* Setup status line */
+      .status { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--soft); font-size: 13px; }
+      .status.ok { background: rgba(0, 186, 124, 0.12); }
+      .status.bad { background: rgba(244, 33, 46, 0.12); }
+      .status .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.5; flex: none; }
+      .status.ok .dot { background: rgb(0, 186, 124); opacity: 1; }
+      .status.bad .dot { background: rgb(244, 33, 46); opacity: 1; }
+      pre { background: var(--soft); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; margin: 10px 0 0; }
+
+      /* Inverse-follow list */
+      .add { display: flex; gap: 8px; margin-top: 10px; }
+      .add input { flex: 1; }
+      ul { list-style: none; margin: 12px 0 0; padding: 0; }
+      li { display: flex; align-items: center; justify-content: space-between; padding: 7px 2px; border-bottom: 1px solid var(--line); }
+      li:last-child { border-bottom: 0; }
+      li a { color: inherit; text-decoration: none; font-weight: 600; }
+      li a:hover { text-decoration: underline; }
+      li button { padding: 3px 10px; font-size: 12px; font-weight: 500; }
+      .empty { opacity: 0.6; font-style: italic; }
+
+      .welcome { border-color: var(--accent); background: rgba(249, 24, 128, 0.06); }
+      .welcome ol { margin: 8px 0 0; padding-left: 20px; }
+      .welcome li { display: list-item; border: 0; padding: 2px 0; }
+
+      details summary { cursor: pointer; font-weight: 600; }
+      #saved { font-size: 12px; opacity: 0; transition: opacity 200ms; position: fixed; top: 14px; right: 18px;
+        background: var(--accent); color: #fff; padding: 4px 10px; border-radius: 999px; }
+      #saved.show { opacity: 1; }
     </style>
   </head>
   <body>
-    <h1>X Anti-Follow</h1>
-    <div class="hint">Posts by the accounts below are rewritten to argue the opposite on the home timeline. Click through to a post and the genuine text is shown.</div>
+    <div id="saved" role="status" aria-live="polite">Saved</div>
 
-    <h2>Targets</h2>
-    <label for="targets">Handles, one per line</label>
-    <textarea id="targets" placeholder="elonmusk&#10;@someoneelse" spellcheck="false"></textarea>
+    <header>
+      <img src="icons/icon48.png" alt="" />
+      <div>
+        <h1>X Inverse-Follow</h1>
+        <p class="lede">Pick accounts to inverse-follow. Wherever their posts appear on X, an AI model rewrites them to argue the opposite. The original is always one click away.</p>
+      </div>
+      <label class="switch" title="Turn X Inverse-Follow on or off everywhere. Also in the toolbar popup.">
+        <input type="checkbox" id="enabled" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+        <span id="enabledLabel">On</span>
+      </label>
+    </header>
+    <div class="offnote" id="offNote" hidden>Turned off: X shows everything as written. Your settings and list are kept.</div>
 
-    <label for="routes">Active on these path prefixes</label>
-    <input type="text" id="routes" placeholder="/home" spellcheck="false" />
-    <div class="hint">Comma-separated. <code>/home</code> only means profiles, search, notifications and permalinks all show the genuine post.</div>
+    <section class="welcome" id="welcome" hidden>
+      <h2>Welcome! Two steps to get going</h2>
+      <ol>
+        <li><b>Connect a model</b> below. An Anthropic API key is the quickest.</li>
+        <li><b>Inverse-follow someone</b>: on X, open the <b>⋯</b> menu on one of their posts and choose <b>Inverse-follow @name</b>, or use the button on their profile.</li>
+      </ol>
+      <div class="hint" style="margin-top:8px">Nothing is sent to X. Your list stays in this browser; X never knows who you inverse-follow.</div>
+    </section>
 
-    <div class="row"><input type="checkbox" id="enabled" /><label for="enabled">Enabled</label></div>
-    <h2>Presentation</h2>
-    <div class="row"><input type="checkbox" id="invertAvatar" /><label for="invertAvatar">Show the avatar as a photographic negative</label></div>
-    <div class="row"><input type="checkbox" id="renameAuthor" /><label for="renameAuthor">Prefix the display name</label></div>
-    <div class="row"><input type="checkbox" id="showBadge" /><label for="showBadge">Show an “inverted” badge on altered posts</label></div>
+    <!-- 1. Model ------------------------------------------------------------>
+    <section>
+      <h2>1. AI model</h2>
+      <div class="hint">Posts from accounts you inverse-follow are sent to this model to be rewritten. Nothing else is sent.</div>
 
-    <label for="avatarFilter">Avatar CSS filter</label>
-    <input type="text" id="avatarFilter" spellcheck="false" />
-    <div class="hint"><code>invert(1)</code> is a straight negative. <code>invert(1) hue-rotate(180deg)</code> inverts lightness but keeps hues, which looks less like a glitch.</div>
+      <div class="cards" role="radiogroup" aria-label="Model provider">
+        <label><input type="radio" name="backend" value="anthropic" /><b>Anthropic</b><span>Claude. Paste an API key.</span></label>
+        <label><input type="radio" name="backend" value="openai" /><b>OpenAI-compatible</b><span>OpenAI, OpenRouter, LM Studio…</span></label>
+        <label><input type="radio" name="backend" value="ollama" /><b>Ollama</b><span>Free, runs on your computer.</span></label>
+      </div>
 
-    <label for="namePrefix">Display-name prefix</label>
-    <input type="text" id="namePrefix" spellcheck="false" />
-    <div class="hint">Prepended to the name on altered posts — <code>inverse-Jane Doe</code>. The @handle is left alone. Trailing spaces are kept, so <code>anti </code> gives <code>anti Jane Doe</code>.</div>
+      <fieldset data-backend="anthropic">
+        <label for="anthropicKey">API key</label>
+        <input type="password" id="anthropicKey" spellcheck="false" autocomplete="off" placeholder="sk-ant-…" />
+        <div class="hint">Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a>. Usage is billed to that account; rewriting a post costs a tiny fraction of a cent.</div>
+        <label for="anthropicModelSelect">Model</label>
+        <div class="modelpick">
+          <select id="anthropicModelSelect"></select>
+          <button type="button" class="refresh" data-refresh="anthropic" title="Reload the model list from the provider" aria-label="Reload the model list">↻</button>
+        </div>
+        <input type="text" id="anthropicModel" spellcheck="false" placeholder="Type a model name" hidden />
+        <div class="hint" id="anthropicModelNote"></div>
+      </fieldset>
 
-    <h2>Backend</h2>
-    <label for="backend">Model backend</label>
-    <select id="backend">
-      <option value="ollama">Ollama (local, free)</option>
-      <option value="anthropic">Anthropic API</option>
-      <option value="openai">OpenAI-compatible endpoint</option>
-    </select>
+      <fieldset data-backend="openai">
+        <label for="openaiBaseUrl">Base URL</label>
+        <input type="text" id="openaiBaseUrl" spellcheck="false" />
+        <div class="hint">Any OpenAI-compatible <code>/chat/completions</code> endpoint. A host other than OpenAI asks for permission when you test.</div>
+        <label for="openaiKey">API key</label>
+        <input type="password" id="openaiKey" spellcheck="false" autocomplete="off" />
+        <label for="openaiModelSelect">Model</label>
+        <div class="modelpick">
+          <select id="openaiModelSelect"></select>
+          <button type="button" class="refresh" data-refresh="openai" title="Reload the model list from the provider" aria-label="Reload the model list">↻</button>
+        </div>
+        <input type="text" id="openaiModel" spellcheck="false" placeholder="Type a model name" hidden />
+        <div class="hint" id="openaiModelNote"></div>
+      </fieldset>
 
-    <fieldset data-backend="ollama">
-      <legend>Ollama</legend>
-      <label for="ollamaBaseUrl">Base URL</label>
-      <input type="text" id="ollamaBaseUrl" spellcheck="false" />
-      <label for="ollamaModel">Model</label>
-      <input type="text" id="ollamaModel" spellcheck="false" />
-      <div class="hint">Ollama must be started with <code>OLLAMA_ORIGINS=chrome-extension://*</code> or it will refuse the extension's requests.</div>
-    </fieldset>
+      <fieldset data-backend="ollama">
+        <label for="ollamaBaseUrl">Base URL</label>
+        <input type="text" id="ollamaBaseUrl" spellcheck="false" />
+        <label for="ollamaModelSelect">Model</label>
+        <div class="modelpick">
+          <select id="ollamaModelSelect"></select>
+          <button type="button" class="refresh" data-refresh="ollama" title="Reload the model list from the provider" aria-label="Reload the model list">↻</button>
+        </div>
+        <input type="text" id="ollamaModel" spellcheck="false" placeholder="Type a model name" hidden />
+        <div class="hint" id="ollamaModelNote"></div>
+        <div class="hint">Install from <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a>, run <code>ollama pull llama3.1:8b</code>, and start it with <code>OLLAMA_ORIGINS=chrome-extension://*</code> set, or it refuses the extension.</div>
+      </fieldset>
 
-    <fieldset data-backend="anthropic">
-      <legend>Anthropic</legend>
-      <label for="anthropicKey">API key</label>
-      <input type="password" id="anthropicKey" spellcheck="false" placeholder="sk-ant-..." />
-      <label for="anthropicModel">Model</label>
-      <input type="text" id="anthropicModel" spellcheck="false" />
-      <div class="hint">Stored unencrypted in extension storage, readable by anyone with access to this browser profile.</div>
-    </fieldset>
+      <div class="actions">
+        <button class="primary" id="test">Test connection</button>
+      </div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Not tested yet.</span></div>
+      <pre id="result" hidden></pre>
+      <div class="hint">Keys are stored only in this browser profile, unencrypted. They go nowhere except the provider you chose.</div>
+    </section>
 
-    <fieldset data-backend="openai">
-      <legend>OpenAI-compatible</legend>
-      <label for="openaiBaseUrl">Base URL</label>
-      <input type="text" id="openaiBaseUrl" spellcheck="false" />
-      <label for="openaiKey">API key</label>
-      <input type="password" id="openaiKey" spellcheck="false" />
-      <label for="openaiModel">Model</label>
-      <input type="text" id="openaiModel" spellcheck="false" />
-      <div class="hint">Works with LM Studio, vLLM, llama.cpp, OpenRouter, or OpenAI. Non-default hosts prompt for permission on save.</div>
-    </fieldset>
+    <!-- 2. Accounts --------------------------------------------------------->
+    <section>
+      <h2>2. Accounts you inverse-follow</h2>
+      <div class="hint">Easiest from X itself: the <b>⋯</b> menu on a post, or the <b>Inverse-follow</b> button on a profile. Or add handles here.</div>
+      <form class="add" id="addForm">
+        <input type="text" id="addHandle" placeholder="@handle (separate several with spaces or commas)" spellcheck="false" autocomplete="off" />
+        <button type="submit">Add</button>
+      </form>
+      <div class="hint" id="addNote" hidden></div>
+      <ul id="list"></ul>
+    </section>
 
-    <div class="actions">
-      <button class="primary" id="save">Save</button>
-      <button id="test">Test backend</button>
-      <button id="clear">Clear cache</button>
-      <span id="status"></span>
-    </div>
-    <pre id="result" hidden></pre>
+    <!-- 3. What changes ----------------------------------------------------->
+    <section>
+      <h2>3. What changes</h2>
+      <div class="hint">Only for the accounts on your list. Everyone else is shown as written.</div>
+
+      <h3>Their words</h3>
+      <div class="fixed">
+        <span class="tick" aria-hidden="true">✓</span>
+        <div>Posts and replies are rewritten to argue the opposite.
+          <div class="hint">Always on. Each one gets a small grey <b>Inverted · Show original</b> line. Posts with a poll are left as written.</div>
+        </div>
+      </div>
+      <div class="row">
+        <input type="checkbox" id="invertBio" />
+        <label for="invertBio">Rewrite their bio too <span class="sublabel">on their profile and in hover cards</span></label>
+      </div>
+
+      <h3>Their profile photo and banner</h3>
+      <div class="cards effects" role="radiogroup" aria-label="Profile photo and banner">
+        <label><input type="radio" name="images" value="none" /><img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23f4a63b'/><circle cx='16' cy='12' r='6' fill='%23224d8f'/><path d='M4 32c0-7 5.5-11 12-11s12 4 12 11z' fill='%23224d8f'/></svg>" alt="" /><b>Unchanged</b></label>
+        <label><input type="radio" name="images" value="negative" /><img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23f4a63b'/><circle cx='16' cy='12' r='6' fill='%23224d8f'/><path d='M4 32c0-7 5.5-11 12-11s12 4 12 11z' fill='%23224d8f'/></svg>" alt="" class="fx-negative" /><b>Negative</b></label>
+        <label><input type="radio" name="images" value="flip" /><img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23f4a63b'/><circle cx='16' cy='12' r='6' fill='%23224d8f'/><path d='M4 32c0-7 5.5-11 12-11s12 4 12 11z' fill='%23224d8f'/></svg>" alt="" class="fx-flip" /><b>Negative, upside down</b></label>
+      </div>
+
+      <h3>Their name</h3>
+      <div class="row">
+        <input type="checkbox" id="renameAuthor" />
+        <label for="renameAuthor">Put</label>
+        <input type="text" id="namePrefix" class="inline" spellcheck="false" aria-label="Text to put in front of their name" />
+        <label for="renameAuthor">in front of it</label>
+      </div>
+      <div class="hint"><span id="namePreview">Jane Doe → inverse-Jane Doe</span>, wherever their name shows: posts, their profile, hover cards, lists, notifications and the browser tab. Their @handle never changes.</div>
+    </section>
+
+    <!-- 4. Where it runs ---------------------------------------------------->
+    <section>
+      <h2>4. Where it runs</h2>
+      <div class="hint">Pages on X where the changes above happen. Direct messages are never touched.</div>
+      <div id="places"></div>
+    </section>
+
+    <!-- Advanced ------------------------------------------------------------->
+    <section>
+      <details>
+        <summary>Advanced</summary>
+        <div class="actions">
+          <button id="clear">Clear rewrite cache</button>
+          <span class="hint" style="margin:0">Rewrites are cached per post. Clear after changing the model to see fresh ones.</span>
+        </div>
+      </details>
+    </section>
 
     <script type="module" src="options.js"></script>
   </body>

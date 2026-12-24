@@ -55,8 +55,20 @@
       }
       .x:hover { opacity: 1; color: var(--accent); }
       .empty { opacity: .5; font-style: italic; padding: 4px 0; }
+      .banner {
+        display: block; margin: 12px 0 0; padding: 10px; border-radius: 8px; text-decoration: none;
+        background: rgba(249, 24, 128, .1); color: inherit; border: 1px solid rgba(249, 24, 128, .4);
+      }
+      .banner[hidden] { display: none; }
+      .banner b { color: var(--accent); }
+      .banner .detail { opacity: .6; font-size: 11px; margin-top: 2px; word-break: break-word; }
+      .banner.bad { background: rgba(244, 33, 46, .1); border-color: rgba(244, 33, 46, .4); }
+      .banner.bad b { color: rgb(244, 33, 46); }
+      .tip { opacity: .6; font-size: 11.5px; margin-top: 8px; }
+      details.diagwrap { margin-top: 10px; font-size: 11px; }
+      details.diagwrap summary { cursor: pointer; opacity: .55; }
       .diag {
-        margin-top: 12px; padding: 8px; border-radius: 6px;
+        margin-top: 6px; padding: 8px; border-radius: 6px;
         background: rgba(128,128,128,.1); font-family: ui-monospace, monospace;
         font-size: 11px; line-height: 1.5; white-space: pre-wrap;
       }
@@ -73,7 +85,7 @@
   <body>
     <header>
       <div>
-        <h1>X Anti-Follow</h1>
+        <h1>X Inverse-Follow</h1>
         <div class="sub" id="scope">inverting on /home</div>
       </div>
       <label class="switch" title="Enable or disable inversion">
@@ -82,20 +94,27 @@
       </label>
     </header>
 
+    <a class="banner" id="banner" href="#" hidden></a>
+
     <div class="current" id="current" hidden>
       <div>On profile <span class="handle" id="currentHandle"></span></div>
       <button id="toggleCurrent"></button>
     </div>
 
-    <h2>Anti-followed</h2>
+    <h2>Inverse-followed</h2>
     <ul id="list"></ul>
 
-    <div class="diag" id="diag" hidden></div>
+    <div class="tip">Tip: on X, open the <b>⋯</b> menu on any post and choose <b>Inverse-follow</b>.</div>
+
+    <details class="diagwrap" id="diagwrap" hidden>
+      <summary>Diagnostics</summary>
+      <div class="diag" id="diag"></div>
+    </details>
 
     <footer>
       <span id="backend"></span>
-      <a href="#" id="options">Options</a>
+      <a href="#" id="options">Settings</a>
     </footer>
-    <script src="popup.js"></script>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

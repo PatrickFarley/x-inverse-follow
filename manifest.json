@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "X Anti-Follow",
-  "version": "0.2.1",
-  "description": "Inverts the stance of posts by designated X accounts on the home timeline. Click through to a post to see the genuine text.",
+  "name": "X Inverse-Follow",
+  "version": "0.7.2",
+  "description": "Rewrite posts from X accounts you inverse-follow to argue the opposite, with one click to see the original.",
   "permissions": ["storage"],
   "host_permissions": [
     "https://x.com/*",
@@ -34,7 +34,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "X Anti-Follow",
+    "default_title": "X Inverse-Follow",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
