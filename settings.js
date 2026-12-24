@@ -29,7 +29,9 @@ export const DEFAULTS = {
   // 2x-follow, the side feature. Its own switches, so neither mode's look
   // depends on the other's.
   amplifyBio: true,
-  boostImages: true, // more saturation and contrast, zoomed in 20%
+  boostImages: true, // vivid colour, hard contrast, zoomed in 20%, inner glow
+  deepFry: true, // ...plus sharpening and grain
+  amplifyBadge: true, // a "2x" badge on their avatar's corner
   amplifyRename: true,
   amplifyPrefix: '2x-',
   batchSize: 8,

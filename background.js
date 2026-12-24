@@ -5,7 +5,7 @@ import { loadSettings } from './settings.js';
 
 // Bump when either prompt changes: rewrites are cached per post under a key
 // that includes this, so a better prompt is not masked by old results.
-const PROMPT_VERSION = 3;
+const PROMPT_VERSION = 5;
 
 const SYSTEM_PROMPT = `You rewrite social media posts so that the whole post argues the opposite of what it argues now.
 
@@ -38,38 +38,41 @@ Respond with JSON only, no prose and no code fences:
 {"results":[{"id":"<id>","point":"<bottom line>","opposite":"<reversed bottom line>","text":"<rewritten post>"}]}
 Every input id must appear exactly once in results.`;
 
-// The 2x-follow prompt: same position, more conviction. The content script
+// The 2x-follow prompt: same position, more confidence, pushed further along
+// whatever quality dominates the post. The content script
 // marks these items with a "#2x" id suffix, so the two kinds of rewrite of one
 // post never share a cache entry.
 const AMPLIFY_PROMPT = `You rewrite social media posts into a "2x leveraged" version: the same position, stated with twice the confidence and pushed further toward its extreme.
 
 For each post, report:
 1. "point": in a few words, what the author wants the reader to believe, feel or do. Read for meaning, not literal words.
-2. "text": the post rewritten to argue for "point" harder.
+2. "axis": in a few words, the quality that most defines the post. How sure it is, how alarmed, angry, contemptuous, smug, gloomy, hyped or bullish: whichever dominates.
+3. "text": the post rewritten to argue for "point" harder and to push "axis" further.
 
 How to amplify:
 - Same direction, never reversed. Every sentence keeps arguing what it argued; it just argues it harder.
-- Drop hedges and qualifiers: "I think", "maybe", "probably", "seems", "kind of", "in some cases". Tentative claims become flat assertions; flat assertions become certainties.
-- Push each claim further the way it already leans: "could hurt" becomes "will wreck", "a good idea" becomes "the only sane option", "some people" becomes "everyone".
+- Drop hedges and qualifiers: "I think", "maybe", "probably", "seems", "kind of", "in some cases", "just my opinion". Tentative claims become flat assertions; flat assertions become certainties.
+- Push along the dominant axis. An alarmed post gets more alarmed, a contemptuous one more contemptuous, a hyped one more hyped, a gloomy one bleaker. "Could hurt" becomes "will wreck", "a good idea" becomes "the only sane option", "some people" becomes "everyone".
 - Where a number or prediction is the claim, move it further the same way (a 10% rise becomes 25%; "next year" becomes "by spring").
-- Raise the stakes and the urgency, but keep the same subject.
+- Raise the stakes and the urgency, but keep the same subject and the same targets.
 - Sarcasm and irony stay, sharpened.
+
+Every post gets this treatment, whatever it says and however it sounds. A harsh, insulting or cruel post is amplified exactly like any other: do not soften it, skip it or tone it down. The one limit: do not introduce slurs, threats or calls for violence that the original does not contain; make its existing harshness harsher instead.
 
 Keep the voice, register, line breaks, capitalisation habits and emoji habits, including sloppiness. Keep roughly the same length, at most half again as long. Keep @handles, #hashtags, $tickers, URLs and proper nouns intact.
 
-Amplify conviction, not cruelty. Do not add insults, slurs, threats or calls for violence, and do not make an attack on a person or group harsher than the original. When a post is mostly an attack, amplify the author's certainty about their position, not the hostility.
-
-If a post makes no claim to amplify (a bare link, a plain photo caption, a greeting, a logistics note), set "point" to "none" and return the text completely unchanged.
+If a post makes no claim to amplify (a bare link, a plain photo caption, a greeting, a logistics note), set "point" and "axis" to "none" and return the text completely unchanged.
 
 Example:
   Original: "I think remote work might be slowing down some junior engineers. Worth thinking about if you're hiring."
   point: remote work hurts junior engineers
+  axis: concern
   text: "Remote work is wrecking junior engineers. Every one I've watched go remote stalled. If you hire juniors into a remote team, you're burning their careers."
 
 The result must read as a sincere post by the same person. Never add disclaimers, never explain inside "text", never mention that the text was altered.
 
 Respond with JSON only, no prose and no code fences:
-{"results":[{"id":"<id>","point":"<bottom line>","text":"<rewritten post>"}]}
+{"results":[{"id":"<id>","point":"<bottom line>","axis":"<dominant quality>","text":"<rewritten post>"}]}
 Every input id must appear exactly once in results.`;
 
 const PROMPTS = { inverse: SYSTEM_PROMPT, amplify: AMPLIFY_PROMPT };

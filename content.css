@@ -119,22 +119,83 @@
   transform: scaleY(-1) !important;
 }
 
-/* 2x-follow: richer colour, harder contrast, zoomed in 20%. X clips avatars
-   to their circle on an outer element, so the zoom stays inside it; the
-   banner link gets its own clip. The full-size viewer keeps the colour but
-   skips the zoom, which would crop the picture being viewed. */
-[data-af-look='boost'] img,
-[data-af-look='boost'] [style*='background-image'] {
-  filter: saturate(1.8) contrast(1.3) !important;
+/* 2x-follow: much richer colour, harder contrast, zoomed in 20%, with a
+   white glow inside the edge. 'boost-fried' adds the deep-fried filter
+   (#af-deepfry, injected by content.js): sharpening and grain. [x|='boost']
+   matches both 'boost' and 'boost-fried'. X clips avatars to their circle on
+   an outer element, so the zoom stays inside it; the banner link gets its own
+   clip. */
+[data-af-look|='boost'] img,
+[data-af-look|='boost'] [style*='background-image'] {
+  filter: saturate(2.4) contrast(1.5) !important;
   transform: scale(1.2) !important;
 }
 
-a[href$='/header_photo'][data-af-look='boost'] {
+/* The SVG filter is CPU-rendered, but only over avatar-sized areas and the
+   one banner, and only when they repaint, not on every frame. */
+[data-af-look='boost-fried'] img,
+[data-af-look='boost-fried'] [style*='background-image'] {
+  filter: url(#af-deepfry) saturate(2.4) contrast(1.5) !important;
+}
+
+/* Inner glow on avatars: an overlay on the avatar's square box, rounded to
+   the circle the photo fills, with a white shadow cast inward. React Native
+   Web makes every view position: relative, so the overlay sits exactly on
+   it, and as the last child it paints above the photo. */
+[data-af-look|='boost'] [data-testid^='UserAvatar-Container-']::after,
+[data-testid^='UserAvatar-Container-'][data-af-look|='boost']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: inset 0 0 10px 2px rgba(255, 255, 255, 0.8);
+}
+
+/* The banner glows inward from its edges in the same way. */
+a[href$='/header_photo'][data-af-look|='boost'] {
   overflow: hidden !important;
 }
 
-[aria-modal='true'][data-af-look='boost'] img,
-[aria-modal='true'][data-af-look='boost'] [style*='background-image'] {
+a[href$='/header_photo'][data-af-look|='boost']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 28px 6px rgba(255, 255, 255, 0.7);
+}
+
+/* The "2x" badge on a 2x-followed avatar's corner. Placed on the avatar box,
+   which is not clipped to the circle, and lifted above the photo. */
+[data-af-badge] [data-testid^='UserAvatar-Container-']::before,
+[data-testid^='UserAvatar-Container-'][data-af-badge]::before {
+  content: '2x';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  z-index: 1;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgb(242, 130, 0);
+  color: #fff;
+  font: 800 9px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Bigger on the profile header's large photo, which links to /<handle>/photo. */
+a[href$='/photo'] [data-af-badge] [data-testid^='UserAvatar-Container-']::before,
+a[href$='/photo'] [data-testid^='UserAvatar-Container-'][data-af-badge]::before,
+a[href$='/photo'][data-af-badge] [data-testid^='UserAvatar-Container-']::before {
+  right: 4%;
+  bottom: 4%;
+  padding: 2px 8px;
+  font-size: 15px;
+}
+
+[aria-modal='true'][data-af-look|='boost'] img,
+[aria-modal='true'][data-af-look|='boost'] [style*='background-image'] {
   transform: none !important;
 }
 

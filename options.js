@@ -78,6 +78,13 @@ async function render() {
 
   $('amplifyBio').checked = !!s.amplifyBio;
   $('boostImages').checked = !!s.boostImages;
+  $('deepFry').checked = !!s.deepFry;
+  $('deepFry').disabled = !s.boostImages;
+  $('amplifyBadge').checked = !!s.amplifyBadge;
+  // The little preview shows exactly the look these switches produce.
+  $('boostPreview').classList.toggle('boost', !!s.boostImages);
+  $('boostPreview').classList.toggle('fried', !!s.deepFry);
+  $('boostPreview').classList.toggle('badge', !!s.amplifyBadge);
   $('amplifyRename').checked = !!s.amplifyRename;
   fill('amplifyPrefix', s.amplifyPrefix);
   $('amplifyPrefix').disabled = !s.amplifyRename;
@@ -336,7 +343,7 @@ onText('amplifyPrefix', (v) => ({ amplifyPrefix: v }));
 $('namePrefix').addEventListener('input', syncNamePreview);
 $('amplifyPrefix').addEventListener('input', syncNamePreview);
 
-for (const id of ['enabled', 'invertBio', 'renameAuthor', 'amplifyBio', 'boostImages', 'amplifyRename']) {
+for (const id of ['enabled', 'invertBio', 'renameAuthor', 'amplifyBio', 'boostImages', 'deepFry', 'amplifyBadge', 'amplifyRename']) {
   $(id).addEventListener('change', () => patch({ [id]: $(id).checked }));
 }
 

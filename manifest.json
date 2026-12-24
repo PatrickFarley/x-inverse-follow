@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Inverse-Follow",
-  "version": "0.8.0",
+  "version": "0.8.3",
   "description": "Rewrite posts from X accounts you inverse-follow to argue the opposite (or 2x-follow, to say it twice as hard), with one click to see the original.",
   "permissions": ["storage"],
   "host_permissions": [

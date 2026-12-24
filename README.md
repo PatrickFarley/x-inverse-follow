@@ -11,9 +11,11 @@ cards, lists, notifications and the browser tab. A small grey
 back to the real text in one click.
 
 **2x-follow** is the side feature: a leveraged follow. A 2x-followed account's
-posts keep their position but lose every hedge, and their claims are pushed
-further. Their photo and banner get richer colour and harder contrast, zoomed
-in 20%, and their name reads `2x-Jane Doe`. An account is inverse-followed or
+posts keep their position but are stated at twice the strength: hedges gone,
+claims certain and pushed further along whatever quality dominates the post. Their photo and banner get vivid colour, hard contrast, a
+20% zoom, a white glow inside the edge and a deep-fried finish (sharpened and
+grainy); their avatar wears a small orange **2x** badge, and their name reads
+`2x-Jane Doe`. An account is inverse-followed or
 2x-followed, never both.
 
 ## Install (unpacked)
@@ -166,13 +168,27 @@ the handle from the other list (`withMode()` in `settings.js`, `setMode()` in
 `content.js`), and if they ever overlap, inverse wins. Queued posts go to the
 worker one request per mode, and the worker picks the prompt by mode.
 
-**The 2x prompt** keeps the post's direction and makes it more certain: hedges
-dropped, claims pushed further the way they already lean, numbers moved the
-same way. It is told to amplify conviction, not cruelty: no added insults,
-slurs, threats or harsher attacks on people or groups. The boost look is CSS
-only (`saturate(1.8) contrast(1.3)` and `scale(1.2)`). X clips avatars to
-their circle on an outer element, so the zoom stays inside it. The banner link
-gets `overflow: hidden`, and the full-size photo viewer skips the zoom.
+**The 2x prompt** names the post's bottom line (`point`) and the quality that
+most defines it (`axis`: alarm, contempt, hype, gloom, certainty...), then
+rewrites it to argue the point harder and push the axis further. Hedges go,
+claims become certainties, numbers and predictions move further the same way,
+and the subject and targets stay. Harsh or cruel posts are amplified like any
+other, with no softening. The one limit is that it does not introduce slurs,
+threats or calls for violence the original lacks. Those are what models most
+often refuse, and a refusal fails the whole batch of posts.
+
+**The 2x look.** `data-af-look="boost"` is CSS only: `saturate(2.4)
+contrast(1.5)` and `scale(1.2)` on the picture, and an inward white glow from
+an `::after` overlay (rounded to the circle on avatars, square on the banner).
+`boost-fried` adds `url(#af-deepfry)`, an SVG filter that `content.js` puts on
+the page once: a 3x3 sharpen, then fine monochrome grain, then the original
+alpha restored. SVG filters run on the CPU, but only over avatar-sized areas
+and the one banner, and only when they repaint. The badge is an `::before` on
+the avatar box (`data-af-badge`), larger under the profile header's
+`/<handle>/photo` link. X clips avatars to their circle on an outer element, so
+the zoom stays inside it; the banner link gets `overflow: hidden`; the
+full-size photo viewer skips the zoom. Deep-fried and the badge each have
+their own switch.
 
 **Marks are attributes, not classes.** Hiding the genuine text, the dimmed
 pending state and the image negative are all data attributes

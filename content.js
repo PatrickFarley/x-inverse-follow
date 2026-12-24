@@ -31,6 +31,8 @@
     amplified: [],
     amplifyBio: true,
     boostImages: true,
+    deepFry: true,
+    amplifyBadge: true,
     amplifyRename: true,
     amplifyPrefix: '2x-'
   };
@@ -159,7 +161,8 @@
       failed: 'Couldn’t amplify this post.',
       bio: () => settings.amplifyBio,
       prefix: () => (settings.amplifyRename ? settings.amplifyPrefix : ''),
-      look: () => (settings.boostImages ? 'boost' : null)
+      look: () => (settings.boostImages ? (settings.deepFry ? 'boost-fried' : 'boost') : null),
+      badge: () => !!settings.amplifyBadge
     }
   };
 
@@ -445,7 +448,7 @@
 
   function paintAvatar(article, mode) {
     const avatar = ownPart(article, '[data-testid="Tweet-User-Avatar"]');
-    if (avatar) setLook(avatar, mode ? MODES[mode].look() : null);
+    if (avatar) setLook(avatar, mode ? MODES[mode].look() : null, !!mode && !!MODES[mode].badge?.());
   }
 
   /**
@@ -466,8 +469,38 @@
    * upside down), 'boost' (2x: richer, harsher, zoomed in), or null for as X
    * drew it. The look itself is in content.css.
    */
-  function setLook(el, look) {
+  function setLook(el, look, badge = false) {
     flag(el, 'data-af-look', look || null);
+    flag(el, 'data-af-badge', badge ? '2x' : null);
+  }
+
+  /**
+   * The deep-fried filter that content.css refers to as url(#af-deepfry):
+   * a 3x3 sharpen, then fine monochrome grain mixed in, then the original
+   * alpha put back so transparent edges stay transparent. Added to the page
+   * once, and again if anything ever removes it.
+   */
+  function ensureFilters() {
+    if (document.getElementById('af-filters')) return;
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.id = 'af-filters';
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.position = 'absolute';
+    const el = (name, attrs, parent) => {
+      const node = document.createElementNS(SVG_NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      parent.append(node);
+      return node;
+    };
+    const f = el('filter', { id: 'af-deepfry', 'color-interpolation-filters': 'sRGB', x: '0', y: '0', width: '100%', height: '100%' }, svg);
+    el('feConvolveMatrix', { order: '3', kernelMatrix: '0 -1 0 -1 5 -1 0 -1 0', preserveAlpha: 'true', result: 'sharp' }, f);
+    el('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.85', numOctaves: '1', seed: '7', result: 'noise' }, f);
+    el('feColorMatrix', { in: 'noise', type: 'saturate', values: '0', result: 'grain' }, f);
+    el('feComposite', { in: 'sharp', in2: 'grain', operator: 'arithmetic', k1: '0', k2: '1', k3: '0.22', k4: '-0.11', result: 'fried' }, f);
+    el('feComposite', { in: 'fried', in2: 'SourceAlpha', operator: 'in' }, f);
+    document.documentElement.append(svg);
   }
 
   /**
@@ -487,9 +520,14 @@
       const mode = active && handle ? modeOf(handle.toLowerCase()) : null;
       return mode ? MODES[mode].look() : null;
     };
+    const badgeFor = (handle) => {
+      const mode = active && handle ? modeOf(handle.toLowerCase()) : null;
+      return !!mode && !!MODES[mode].badge?.();
+    };
     for (const c of document.querySelectorAll(`[data-testid^="${AVATAR_PREFIX}"]`)) {
       if (c.closest('article[data-testid="tweet"]')) continue;
-      setLook(c, lookFor(c.getAttribute('data-testid').slice(AVATAR_PREFIX.length)));
+      const handle = c.getAttribute('data-testid').slice(AVATAR_PREFIX.length);
+      setLook(c, lookFor(handle), badgeFor(handle));
     }
     for (const a of document.querySelectorAll('a[href$="/header_photo"]')) {
       const m = a.getAttribute('href').match(/^\/([^/]+)\/header_photo$/);
@@ -1082,6 +1120,7 @@
     syncProfileButton();
     syncMenu();
     const active = routeActive();
+    ensureFilters();
     sweepProfileImages(active);
     sweepNames(active);
     syncBios(active);
